@@ -10,3 +10,9 @@ Adalah penting, di usia berapapun, untuk takut akan Tuhan dan menghormati orang 
 
 # Typo in source: "Perusahan" should be "Perusahaan".
 Perusahan Jepang umumnya menyediakan seragam untuk para karyawannya.
+
+# "terhening" is non-standard Indonesian (usual: "terdiam" / "hening"); native speaker to confirm.
+Ketika semua anggota grup terhening, seseorang harus mencairkan suasana.
+
+# Illogical: the exam (not the student) gets the good grade.
+Saya yakin bahwa ujian hari ini akan mendapatkan nilai yang bagus.

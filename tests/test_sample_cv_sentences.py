@@ -84,25 +84,62 @@ def test_apostrophe_is_not_a_quotation_mark():
     assert scs.filter_sentences([s]) == [s]
 
 
+_WORDS = ["apel", "buku", "kucing", "meja", "pasar", "rumah", "sungai", "taman", "kereta", "lampu"]
+# 100 distinct made-up 9-word sentences, enough for several backups per slot.
+POOL = [f"Kalimat tentang {a} dan {b} dibuat untuk menguji skrip." for a in _WORDS for b in _WORDS]
+
+
+def _diff_slots(a, b):
+    return [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+
+
 def test_exclude_file(tmp_path):
     ex = tmp_path / "ex.txt"
     ex.write_text(f"# reason for the next one\n{VALID[0]}\n\n#{VALID[1]}\n", encoding="utf-8")
-    exclude = scs.read_exclude(ex)
-    assert exclude == {VALID[0]}  # commented-out line is not an exclusion
-    kept = scs.filter_sentences(VALID, exclude)
-    assert VALID[0] not in kept and VALID[1] in kept and len(kept) == len(VALID) - 1
+    assert scs.read_exclude(ex) == {VALID[0]}  # commented-out line is not an exclusion
+
+
+def test_exclusion_changes_only_that_slot():
+    base = scs.sample_sentences(POOL, seed=2026)
+    one = scs.sample_sentences(POOL, seed=2026, exclude={base[10]})
+    assert _diff_slots(base, one) == [10]
+    assert base[10] not in one
+
+    # Adding a second exclusion (in an earlier slot) changes only that slot again.
+    two = scs.sample_sentences(POOL, seed=2026, exclude={base[10], base[3]})
+    assert _diff_slots(one, two) == [3]
+
+    # Excluding the replacement itself also stays within its slot.
+    three = scs.sample_sentences(POOL, seed=2026, exclude={base[10], base[3], one[10]})
+    assert _diff_slots(two, three) == [10]
+    assert len(set(three)) == 30
+
+
+def test_exclusion_is_case_and_whitespace_insensitive():
+    base = scs.sample_sentences(POOL, seed=2026)
+    variant = "  " + base[5].upper().replace(" ", "   ")
+    assert _diff_slots(base, scs.sample_sentences(POOL, seed=2026, exclude={variant})) == [5]
+
+
+def test_slot_with_all_candidates_excluded_raises():
+    pool = POOL[:31]  # slot 0 has two candidates, every other slot has one
+    with pytest.raises(ValueError):
+        scs.sample_sentences(pool, seed=2026, exclude=set(pool[:31]))
 
 
 def test_main_with_exclude(tmp_path):
-    src = _write_txt(tmp_path / "s.txt", VALID + INVALID)
+    src = _write_txt(tmp_path / "s.txt", POOL + INVALID)
+    out_a, out_b = tmp_path / "a.csv", tmp_path / "b.csv"
+    assert scs.main([str(src), "--out", str(out_a)]) == 0
+    with open(out_a, encoding="utf-8", newline="") as f:
+        before = [r["sentence"] for r in csv.DictReader(f)]
+
     ex = tmp_path / "ex.txt"
-    ex.write_text("# drop two\n" + "\n".join(VALID[:2]) + "\n", encoding="utf-8")
-    out = tmp_path / "o.csv"
-    assert scs.main([str(src), "--out", str(out), "--exclude", str(ex)]) == 0
-    with open(out, encoding="utf-8", newline="") as f:
-        chosen = {r["sentence"] for r in csv.DictReader(f)}
-    # 30 left, so all are sampled; the uppercase duplicate of VALID[0] in INVALID stays excluded
-    assert chosen == set(VALID[2:])
+    ex.write_text(f"# bad sentence\n{before[7]}\n", encoding="utf-8")
+    assert scs.main([str(src), "--out", str(out_b), "--exclude", str(ex)]) == 0
+    with open(out_b, encoding="utf-8", newline="") as f:
+        after = [r["sentence"] for r in csv.DictReader(f)]
+    assert _diff_slots(before, after) == [7]
 
 
 def test_main_exclude_sentence_not_in_input(tmp_path):

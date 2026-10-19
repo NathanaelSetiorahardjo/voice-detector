@@ -4,11 +4,16 @@ Keeps sentences that:
   - have 8-15 words (whitespace-split, ignoring tokens made only of punctuation such as "-")
   - start with an uppercase letter and end with . ? or !
   - contain no digits and no double quotation marks
-  - are not listed in the --exclude file (nor a case/whitespace duplicate of a listed one)
-and drops duplicates (case-insensitive, whitespace-collapsed; first occurrence kept), then
-samples 30 with a fixed seed and writes docs/indo_sentences.csv (columns: id, sentence, word_count).
+and drops duplicates (case-insensitive, whitespace-collapsed; first occurrence kept).
+
+Sampling is stable under exclusions: the filtered pool is shuffled once with the seed, BEFORE
+exclusions are applied. Slot k (id s{k+1:02d}) takes the first non-excluded sentence among
+shuffled[k], shuffled[k+30], shuffled[k+60], ... So excluding a sentence only changes the slot
+that held it; every other id keeps its sentence, whatever order exclusions are added in.
+Writes docs/indo_sentences.csv (columns: id, sentence, word_count).
 
 The --exclude file holds one exact sentence per line; lines starting with # are comments.
+Case/whitespace variants of an excluded sentence are excluded too.
 
 Input is either a .txt with one sentence per line, or a .tsv with a `sentence` column
 (e.g. Common Voice validated_sentences.tsv or validated.tsv).
@@ -66,9 +71,8 @@ def read_sentences(path: Path) -> list[str]:
     raise ValueError(f"unsupported file type {suffix!r}; expected .txt or .tsv")
 
 
-def filter_sentences(sentences: list[str], exclude: set[str] = frozenset()) -> list[str]:
-    # Pre-seeding `seen` also drops case/whitespace duplicates of excluded sentences.
-    kept, seen = [], {s.casefold() for s in exclude}
+def filter_sentences(sentences: list[str]) -> list[str]:
+    kept, seen = [], set()
     for s in sentences:
         s = " ".join(s.split())
         if not MIN_WORDS <= count_words(s) <= MAX_WORDS:
@@ -85,10 +89,22 @@ def filter_sentences(sentences: list[str], exclude: set[str] = frozenset()) -> l
     return kept
 
 
-def sample_sentences(candidates: list[str], seed: int, n: int = N_SENTENCES) -> list[str]:
+def sample_sentences(candidates: list[str], seed: int, n: int = N_SENTENCES,
+                     exclude: set[str] = frozenset()) -> list[str]:
     if len(candidates) < n:
         raise ValueError(f"only {len(candidates)} sentences pass the filters; need {n}")
-    return random.Random(seed).sample(candidates, n)
+    pool = list(candidates)
+    random.Random(seed).shuffle(pool)  # once, before exclusions, so slots stay stable
+    skip = {" ".join(s.split()).casefold() for s in exclude}
+    chosen = []
+    for slot in range(n):
+        for s in pool[slot::n]:
+            if s.casefold() not in skip:
+                chosen.append(s)
+                break
+        else:
+            raise ValueError(f"slot s{slot + 1:02d}: every candidate for this slot is excluded")
+    return chosen
 
 
 def write_csv(sentences: list[str], out: Path) -> None:
@@ -119,13 +135,15 @@ def main(argv: list[str] | None = None) -> int:
         missing = sorted(exclude - present)
         if missing:
             raise ValueError(f"--exclude sentences not found in input: {missing}")
-        candidates = filter_sentences(sentences, exclude)
-        chosen = sample_sentences(candidates, args.seed)
+        candidates = filter_sentences(sentences)
+        chosen = sample_sentences(candidates, args.seed, exclude=exclude)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     write_csv(chosen, args.out)
-    print(f"{len(candidates)} candidates -> wrote {len(chosen)} sentences to {args.out}")
+    n_excluded = len({s.casefold() for s in exclude} & {s.casefold() for s in candidates})
+    print(f"{len(candidates)} candidates pass the filters ({n_excluded} of them excluded) "
+          f"-> wrote {len(chosen)} sentences to {args.out}")
     return 0
 
 
