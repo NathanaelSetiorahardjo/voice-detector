@@ -5,7 +5,19 @@ fusing an XLS-R + AASIST acoustic model with frozen Whisper features and decodin
 
 Read **CLAUDE.md** first: design decisions and hard rules live there.
 
-## Setup
+## Setup on Colab (main workflow)
+We have no team GPU; training runs on Google Colab.
+1. In Colab, open the key icon (Secrets) and add `GITHUB_TOKEN`: a fine-grained token with read access
+   to this repo. Enable notebook access for it.
+2. Open `notebooks/colab_setup.ipynb` (File > Open notebook > GitHub) and run all cells. It mounts Drive,
+   clones the repo, installs it, runs the tests and prints the GPU type.
+3. Extract the dataset zips you need from the shared Drive folder to /content (see the notebook).
+
+Colab rules (full list in CLAUDE.md, "Compute: Colab"): checkpoint to Drive every epoch and use `--resume`;
+one zip per dataset in the shared Drive folder, extracted to /content each session; Whisper features are
+precomputed once and saved to Drive; every logged result records the GPU type.
+
+## Local setup
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -18,15 +30,16 @@ Set the data root (datasets are never committed):
 export VDETECT_DATA=/path/to/datasets
 ```
 
-## First task: is real time feasible on our GPU?
+## First task: is real time feasible on the target GPU?
 ```bash
 python scripts/bench_whisper_latency.py --wav sample_id.wav --models base small medium --backends openai faster
 ```
-Paste the table into docs/EXPERIMENTS.md (Latency section).
+Paste the table into docs/EXPERIMENTS.md (Latency section), with the GPU type.
 
 ## Layout
 ```
 configs/            YAML configs, one per experiment
+notebooks/          Colab setup and run notebooks
 src/vdetect/data    loading, VAD, windowing, manifests
 src/vdetect/models  log-spec CNN, AASIST, XLS-R + AASIST
 src/vdetect/asr     Whisper features and decoding statistics

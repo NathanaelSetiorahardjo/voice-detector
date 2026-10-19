@@ -45,6 +45,15 @@ Deadline = 2 s per window (the hop). Whisper pads to 30 s: 7.5x per window, ~15x
 Mitigations in order: smaller Whisper → faster-whisper (CTranslate2 FP16/INT8) → shorter audio context
 (re-check E3 + transcript quality) → decode every other window.
 
+## Compute: Colab
+We train on Google Colab, not a team GPU. Sessions die without warning, so:
+- Training scripts save a checkpoint to Google Drive every epoch and support `--resume`.
+- Datasets live as one zip per dataset in the shared Drive folder; extract to /content each session
+  (never train off the mounted Drive directly). Point VDETECT_DATA at the extracted copy.
+- Whisper features are precomputed once and saved to Drive; never recompute per session.
+- Every logged result records the GPU type (e.g. T4, L4, A100) alongside config and seed.
+- Start each session with notebooks/colab_setup.ipynb. GitHub token comes from Colab Secrets, never hard-coded.
+
 ## Code conventions
 - Python >= 3.10. Package lives in src/vdetect. Configs are YAML in configs/.
 - Data paths come from configs or env var VDETECT_DATA, never hard-coded.
