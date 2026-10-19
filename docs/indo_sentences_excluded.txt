@@ -1,0 +1,30 @@
+# Sentences excluded from docs/indo_sentences.csv by hand review (passed to
+# scripts/sample_cv_sentences.py via --exclude). One exact sentence per line; # = comment.
+# Source: common-voice/common-voice main, server/data/id/sentence-collector.txt
+
+# Misspelling ("intelejen" -> "intelijen") and a sensitive claim about Facebook and intelligence agencies.
+Bila anda mendaftar di Facebook, data pribadi anda akan dikirim ke agen intelejen.
+
+# Religious content; avoid having a cloned voice read it.
+Adalah penting, di usia berapapun, untuk takut akan Tuhan dan menghormati orang tua.
+
+# Typo in source: "Perusahan" should be "Perusahaan".
+Perusahan Jepang umumnya menyediakan seragam untuk para karyawannya.
+
+# "terhening" is non-standard Indonesian (usual: "terdiam" / "hening"); native speaker to confirm.
+Ketika semua anggota grup terhening, seseorang harus mencairkan suasana.
+
+# Illogical: the exam (not the student) gets the good grade.
+Saya yakin bahwa ujian hari ini akan mendapatkan nilai yang bagus.
+
+# Mistranslation: "bengal" means stubborn/naughty (likely meant "stunned"); also about a bomb.
+Aku bengal ketika bom itu meledak di hadapanku.
+
+# Doubled "tapi"; awkward word-for-word translation.
+Aku telah berusaha untuk menghiburnya, tapi dia tak melakukan apa-apa tapi malah menangis.
+
+# A cloned voice would introduce itself by name as "Tasya".
+Halo, nama saya Tasya dan saya berasal dari Kota Jakarta.
+
+# Religious content (mentions God).
+Hanya Tuhan yang mengetahui betapa tulus saya mencintai kamu.
