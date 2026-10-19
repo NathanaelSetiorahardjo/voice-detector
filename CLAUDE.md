@@ -3,6 +3,10 @@
 Claude Code reads this file at the start of every session. It is the team's shared memory.
 Keep it short and current. If a decision changes, update docs/DECISIONS.md in the same PR.
 
+## Working with us
+- After every task, report: what you did, what works now, what's next, and why you stopped.
+- Never guess. If something is unclear or missing, stop and ask.
+
 ## What we are building
 A real-time detector that decides whether speech is bona fide or AI-generated/altered,
 with ASR-assisted features. Course: Speech Recognition (BINUS). Goal beyond the course: a paper.
