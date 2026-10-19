@@ -4,6 +4,7 @@ Newest first. One line per decision: date · decision · why · who.
 
 | Date | Decision | Why | Who |
 | --- | --- | --- | --- |
+| 2026-10-19 | Indonesian recording sentences = 30 sampled by `scripts/sample_cv_sentences.py` (seed 2026) from Common Voice `server/data/id/sentence-collector.txt`. Filters: 8–15 words (punctuation-only tokens not counted), starts uppercase, ends with . ? !, no digits, no double quotation marks, deduplicated (case/whitespace-insensitive). 3 sentences excluded via `docs/indo_sentences_excluded.txt` (misspelling + sensitive claim; religious content; source typo). 1205 candidates passed | Reproducible ("filters X, seed 2026") instead of hand swaps; first draw had fragments, slang, dialogue and typos | team |
 | 2026-10-19 | Compute is Google Colab: per-epoch checkpoints to Drive with --resume, zipped datasets extracted to /content, Whisper features precomputed once to Drive, GPU type logged per result | No team GPU; Colab sessions are pre-emptible and GPU type varies | team |
 | 2026-10-19 | Demo threshold set on Common Voice ID calibration split at a target false-alarm rate | Dev-set EER threshold is English and the costly error is flagging real callers | team |
 | 2026-10-19 | Fusion is two-stage with precomputed features | Cheaper, and keeps E2/E3/E4 comparison clean | team |

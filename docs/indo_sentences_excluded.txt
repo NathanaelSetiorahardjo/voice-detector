@@ -1,0 +1,12 @@
+# Sentences excluded from docs/indo_sentences.csv by hand review (passed to
+# scripts/sample_cv_sentences.py via --exclude). One exact sentence per line; # = comment.
+# Source: common-voice/common-voice main, server/data/id/sentence-collector.txt
+
+# Misspelling ("intelejen" -> "intelijen") and a sensitive claim about Facebook and intelligence agencies.
+Bila anda mendaftar di Facebook, data pribadi anda akan dikirim ke agen intelejen.
+
+# Religious content; avoid having a cloned voice read it.
+Adalah penting, di usia berapapun, untuk takut akan Tuhan dan menghormati orang tua.
+
+# Typo in source: "Perusahan" should be "Perusahaan".
+Perusahan Jepang umumnya menyediakan seragam untuk para karyawannya.

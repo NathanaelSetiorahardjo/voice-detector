@@ -1,14 +1,21 @@
 """Sample 30 Common Voice Indonesian sentences for the team recording/cloning script.
 
-Keeps sentences of 8-15 words (whitespace-split), drops sentences containing digits and
-duplicates (case-insensitive, whitespace-collapsed; first occurrence kept), then samples
-30 with a fixed seed and writes docs/indo_sentences.csv (columns: id, sentence, word_count).
+Keeps sentences that:
+  - have 8-15 words (whitespace-split, ignoring tokens made only of punctuation such as "-")
+  - start with an uppercase letter and end with . ? or !
+  - contain no digits and no double quotation marks
+  - are not listed in the --exclude file (nor a case/whitespace duplicate of a listed one)
+and drops duplicates (case-insensitive, whitespace-collapsed; first occurrence kept), then
+samples 30 with a fixed seed and writes docs/indo_sentences.csv (columns: id, sentence, word_count).
+
+The --exclude file holds one exact sentence per line; lines starting with # are comments.
 
 Input is either a .txt with one sentence per line, or a .tsv with a `sentence` column
 (e.g. Common Voice validated_sentences.tsv or validated.tsv).
 
 Usage:
-  python scripts/sample_cv_sentences.py path/to/validated_sentences.tsv --seed 2026
+  python scripts/sample_cv_sentences.py path/to/validated_sentences.tsv --seed 2026 \
+      --exclude docs/indo_sentences_excluded.txt
 """
 from __future__ import annotations
 
@@ -17,6 +24,7 @@ import csv
 import random
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 N_SENTENCES = 30
@@ -26,6 +34,22 @@ DEFAULT_SEED = 2026
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "docs" / "indo_sentences.csv"
 
 _DIGIT = re.compile(r"\d")
+_QUOTES = re.compile('["“”„«»]')  # double quotation marks; apostrophes (Jum'at) are allowed
+_END_PUNCT = (".", "?", "!")
+
+
+def count_words(sentence: str) -> int:
+    """Whitespace-split tokens, ignoring tokens made only of punctuation (e.g. a lone dash)."""
+    return sum(
+        1 for tok in sentence.split()
+        if not all(unicodedata.category(c).startswith("P") for c in tok)
+    )
+
+
+def read_exclude(path: Path) -> set[str]:
+    with open(path, encoding="utf-8") as f:
+        return {" ".join(line.split()) for line in f
+                if line.strip() and not line.lstrip().startswith("#")}
 
 
 def read_sentences(path: Path) -> list[str]:
@@ -42,13 +66,16 @@ def read_sentences(path: Path) -> list[str]:
     raise ValueError(f"unsupported file type {suffix!r}; expected .txt or .tsv")
 
 
-def filter_sentences(sentences: list[str]) -> list[str]:
-    kept, seen = [], set()
+def filter_sentences(sentences: list[str], exclude: set[str] = frozenset()) -> list[str]:
+    # Pre-seeding `seen` also drops case/whitespace duplicates of excluded sentences.
+    kept, seen = [], {s.casefold() for s in exclude}
     for s in sentences:
         s = " ".join(s.split())
-        if not MIN_WORDS <= len(s.split()) <= MAX_WORDS:
+        if not MIN_WORDS <= count_words(s) <= MAX_WORDS:
             continue
-        if _DIGIT.search(s):
+        if not (s[0].isupper() and s.endswith(_END_PUNCT)):
+            continue
+        if _DIGIT.search(s) or _QUOTES.search(s):
             continue
         key = s.casefold()
         if key in seen:
@@ -70,7 +97,7 @@ def write_csv(sentences: list[str], out: Path) -> None:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["id", "sentence", "word_count"])
         for i, s in enumerate(sentences, start=1):
-            w.writerow([f"s{i:02d}", s, len(s.split())])
+            w.writerow([f"s{i:02d}", s, count_words(s)])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -78,13 +105,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("input", type=Path, help="Common Voice ID sentence file (.txt or .tsv)")
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--exclude", type=Path, help="text file of exact sentences to skip (# = comment)")
     args = ap.parse_args(argv)
 
-    if not args.input.is_file():
-        print(f"error: input file not found: {args.input}", file=sys.stderr)
-        return 1
+    for path in (args.input, args.exclude):
+        if path is not None and not path.is_file():
+            print(f"error: file not found: {path}", file=sys.stderr)
+            return 1
     try:
-        candidates = filter_sentences(read_sentences(args.input))
+        sentences = read_sentences(args.input)
+        exclude = read_exclude(args.exclude) if args.exclude else set()
+        present = {" ".join(s.split()) for s in sentences}
+        missing = sorted(exclude - present)
+        if missing:
+            raise ValueError(f"--exclude sentences not found in input: {missing}")
+        candidates = filter_sentences(sentences, exclude)
         chosen = sample_sentences(candidates, args.seed)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
