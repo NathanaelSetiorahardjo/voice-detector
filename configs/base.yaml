@@ -1,0 +1,12 @@
+sample_rate: 16000
+window_sec: 4.0
+hop_sec: 2.0
+verdict_avg_windows: 3
+vad: true
+loudness_norm: true
+seeds: [0, 1, 2]
+data_root: ${VDETECT_DATA}
+whisper:
+  model: small        # decided by bench_whisper_latency.py
+  backend: faster     # openai | faster
+  language: id        # fixed per evaluation set, never auto-detect
