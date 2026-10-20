@@ -17,5 +17,6 @@ Newest first. One line per decision: date · decision · why · who.
 ## Open
 - [ ] Exact generators (check Indonesian support and ToS)
 - [ ] ASVspoof 5 subset size
-- [ ] Whisper model size (decided by scripts/bench_whisper_latency.py)
+- [ ] Whisper model size (decided by scripts/bench_whisper_latency.py); dev-laptop CPU reference logged 2026-10-20 (only base fits), still needs the demo laptop + Colab runs
+- [ ] Which laptop runs the live demo (re-run the latency bench on it before locking the Whisper size)
 - [ ] Target false-alarm rate for the demo threshold (e.g. 1% or 5%)

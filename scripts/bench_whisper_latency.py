@@ -83,11 +83,12 @@ def bench_openai(model_name, audio, language, device, warmup, runs):
     return enc, dec, r.text.strip(), r.avg_logprob
 
 
-def bench_faster(model_name, audio, language, device, warmup, runs):
+def bench_faster(model_name, audio, language, device, warmup, runs, cpu_threads=0):
     from faster_whisper import WhisperModel
 
     compute_type = "float16" if device == "cuda" else "int8"
-    model = WhisperModel(model_name, device=device, compute_type=compute_type)
+    # cpu_threads=0 keeps CTranslate2's default thread count
+    model = WhisperModel(model_name, device=device, compute_type=compute_type, cpu_threads=cpu_threads)
     holder = {}
 
     def full():
@@ -116,6 +117,8 @@ def main():
     ap.add_argument("--warmup", type=int, default=2)
     ap.add_argument("--runs", type=int, default=10)
     ap.add_argument("--device", default=None)
+    ap.add_argument("--cpu-threads", type=int, default=0,
+                    help="faster-whisper CPU threads (0 = CTranslate2 default)")
     args = ap.parse_args()
 
     try:
@@ -131,9 +134,12 @@ def main():
     rows = []
     for m in args.models:
         for b in args.backends:
-            fn = bench_openai if b == "openai" else bench_faster
             try:
-                enc, dec, text, lp = fn(m, audio, args.language, device, args.warmup, args.runs)
+                if b == "openai":
+                    enc, dec, text, lp = bench_openai(m, audio, args.language, device, args.warmup, args.runs)
+                else:
+                    enc, dec, text, lp = bench_faster(m, audio, args.language, device, args.warmup, args.runs,
+                                                      args.cpu_threads)
             except Exception as e:  # keep going if one combo fails
                 print(f"[{m}/{b}] failed: {e}")
                 continue
