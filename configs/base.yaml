@@ -4,6 +4,10 @@ hop_sec: 2.0
 verdict_avg_windows: 3
 vad: true
 loudness_norm: true
+preprocess:
+  target_lufs: -23.0
+  vad_threshold: 0.5      # silero-vad defaults
+  vad_speech_pad_ms: 30
 seeds: [0, 1, 2]
 data_root: ${VDETECT_DATA}
 whisper:

@@ -12,3 +12,5 @@ pyyaml
 pandas
 tqdm
 pytest
+silero-vad
+pyloudnorm

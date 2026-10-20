@@ -30,6 +30,15 @@ Set the data root (datasets are never committed):
 export VDETECT_DATA=/path/to/datasets
 ```
 
+## Preprocessing
+Mono 16 kHz → silero-vad trim of leading/trailing silence → (optional phone copy) → -23 LUFS.
+Writes WAVs plus `manifest.csv` (path, label, dataset, speaker_id, duration_s) and `skipped.csv`.
+```bash
+python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X --dataset X --meta X_meta.csv
+python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X_phone --dataset X --meta X_meta.csv --phone
+```
+`--phone` needs ffmpeg with libopus, on PATH or in `VDETECT_FFMPEG` (Colab's apt ffmpeg has it).
+
 ## First task: is real time feasible on the target GPU?
 ```bash
 python scripts/bench_whisper_latency.py --wav sample_id.wav --models base small medium --backends openai faster
