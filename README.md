@@ -39,6 +39,10 @@ python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X_phone --da
 ```
 `--phone` needs ffmpeg with libopus, on PATH or in `VDETECT_FFMPEG` (Colab's apt ffmpeg has it).
 
+ASVspoof 2019 LA and In-the-Wild are downloaded and preprocessed on Colab by
+`notebooks/01_data_prep.ipynb` into the shared Drive folder `voice-detector-data`
+(`raw/` zips, `processed/<dataset>/<split>/`). `src/vdetect/data/meta.py` builds the `--meta` CSVs.
+
 ## First task: is real time feasible on the target GPU?
 ```bash
 python scripts/bench_whisper_latency.py --wav sample_id.wav --models base small medium --backends openai faster
