@@ -52,7 +52,7 @@ Mitigations in order: smaller Whisper → faster-whisper (CTranslate2 FP16/INT8)
 ## Compute: Colab
 We train on Google Colab, not a team GPU. Sessions die without warning, so:
 - Training scripts save a checkpoint to Google Drive every epoch and support `--resume`.
-- Datasets live as one zip per dataset in the shared Drive folder; extract to /content each session
+- Datasets live in the shared Drive folder (voice-detector-data) as one zip per split; extract to /content each session
   (never train off the mounted Drive directly). Point VDETECT_DATA at the extracted copy.
 - Whisper features are precomputed once and saved to Drive; never recompute per session.
 - Every logged result records the GPU type (e.g. T4, L4, A100) alongside config and seed.
