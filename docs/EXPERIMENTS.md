@@ -18,6 +18,7 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 | 2026-10-20 | none (CPU, dev laptop) | small | faster | - | 2097 | NO |
 | 2026-10-20 | none (CPU, dev laptop) | medium | openai | 8908 | 13334 | NO |
 | 2026-10-20 | none (CPU, dev laptop) | medium | faster | - | 7263 | NO |
+| 2026-10-20 | none (CPU, dev laptop) | small | faster, cpu_threads=8 | - | 2126 | NO |
 
 ### 2026-10-20 dev laptop (slowest-machine reference, NOT the demo machine)
 - Machine: Intel Core i7-1165G7 (4 cores / 8 threads), 7.7 GB RAM, Windows 11, on AC power, Balanced power plan.
@@ -35,3 +36,51 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 - Result: only base fits the 2 s deadline on this CPU (0.7-0.8 s). small/faster misses by ~0.1 s
   (2.10 s); small/openai's encoder alone (2.16 s) is already over budget. medium is 3.6-6.7x over.
   These timings are Whisper only; XLS-R + AASIST has to fit in the same 2 s and was not measured.
+
+### 2026-10-20 dev laptop: faster-whisper small, cpu_threads=8
+- Same machine, clip and settings as above (faster-whisper already runs with beam_size=1,
+  without_timestamps=True, INT8), plus `--cpu-threads 8`.
+- Repeated 4 times, alternating with the default thread count. Each value is itself a median of 10 runs:
+  - cpu_threads=8: 2063, 2301, 2157, 2095 ms (median 2126) -> table row above
+  - default threads: 1881, 1992, 2023, 1911 ms (median ~1950); the first run above gave 2097
+- 8 threads is slower than the default in every repeat: the CPU has 4 physical cores, and the
+  extra hyperthreads compete instead of helping. Use the default.
+- Run-to-run noise is ~10%, so small/faster on this laptop sits right on the 2 s line with no margin
+  and no time left for XLS-R + AASIST. Treat it as not fitting here.
+
+## How to run the latency benchmark on your laptop
+Run this on mains power, close other heavy apps, and use a real Indonesian speech clip
+(e.g. you reading s01 of docs/indo_sentences.csv, about 5-8 s). Never commit the clip.
+The first run downloads about 3.5 GB of models (base + small + medium, both backends).
+
+**Windows (PowerShell)**, from the repo root:
+```powershell
+winget install --id Gyan.FFmpeg -e           # then open a NEW terminal so ffmpeg is on PATH
+py -3.10 -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\python -m pip install librosa soundfile openai-whisper faster-whisper
+ffmpeg -y -i data\test_clip.mp3 -ac 1 -ar 16000 -c:a pcm_s16le data\test_clip.wav
+# optional: keep the model downloads off a full C: drive
+$env:XDG_CACHE_HOME = "D:\whisper-cache"; $env:HF_HOME = "D:\whisper-cache\hf"
+.venv\Scripts\python scripts\bench_whisper_latency.py --wav data\test_clip.wav `
+    --models base small medium --backends openai faster --language id --device cpu
+```
+
+**macOS / Linux**, from the repo root:
+```bash
+brew install ffmpeg                          # Linux: sudo apt install ffmpeg
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install torch librosa soundfile openai-whisper faster-whisper
+ffmpeg -y -i data/test_clip.mp3 -ac 1 -ar 16000 -c:a pcm_s16le data/test_clip.wav
+.venv/bin/python scripts/bench_whisper_latency.py --wav data/test_clip.wav \
+    --models base small medium --backends openai faster --language id --device cpu
+```
+
+Then:
+1. Check the transcripts it prints match what you said. If not, the clip is wrong; don't log the numbers.
+2. Run it twice. Numbers vary ~10% between runs; if they differ a lot, something else is using the CPU.
+3. Add the rows to the Latency table above (Date, GPU = `none (CPU, <your laptop>)`), plus a short
+   section with your CPU, cores/threads, RAM, OS, power state and the package versions
+   (`.venv/Scripts/python -m pip show torch openai-whisper faster-whisper ctranslate2`).
