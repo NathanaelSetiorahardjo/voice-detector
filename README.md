@@ -11,10 +11,10 @@ We have no team GPU; training runs on Google Colab.
    to this repo. Enable notebook access for it.
 2. Open `notebooks/colab_setup.ipynb` (File > Open notebook > GitHub) and run all cells. It mounts Drive,
    clones the repo, installs it, runs the tests and prints the GPU type.
-3. Extract the dataset zips you need from the shared Drive folder to /content (see the notebook).
+3. List the preprocessed splits you need in `SPLITS` (Data cell) to extract them to /content.
 
 Colab rules (full list in CLAUDE.md, "Compute: Colab"): checkpoint to Drive every epoch and use `--resume`;
-one zip per dataset in the shared Drive folder, extracted to /content each session; Whisper features are
+one zip per split in the shared Drive folder (`voice-detector-data`), extracted to /content each session; Whisper features are
 precomputed once and saved to Drive; every logged result records the GPU type.
 
 ## Local setup
@@ -38,6 +38,10 @@ python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X --dataset 
 python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X_phone --dataset X --meta X_meta.csv --phone
 ```
 `--phone` needs ffmpeg with libopus, on PATH or in `VDETECT_FFMPEG` (Colab's apt ffmpeg has it).
+
+ASVspoof 2019 LA and In-the-Wild are downloaded and preprocessed on Colab by
+`notebooks/01_data_prep.ipynb` into the shared Drive folder `voice-detector-data`
+(`raw/` zips, `processed/<dataset>/<split>/`). `src/vdetect/data/meta.py` builds the `--meta` CSVs.
 
 ## First task: is real time feasible on the target GPU?
 ```bash
