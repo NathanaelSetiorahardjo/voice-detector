@@ -51,6 +51,16 @@ python scripts/extract_whisper_features.py $VDETECT_DATA/asvspoof2019_la/train/m
 ```
 Load with `vdetect.asr.whisper_features.load_features(out_dir)`.
 
+## First experiments (Colab, GPU runtime)
+`notebooks/02_first_experiments.ipynb`: Whisper features for ASVspoof train/dev + ITW, the Whisper
+probe, then E1a LCNN clean vs phone-augmented, scored on ITW clean and through 3 phone channels.
+Everything resumes from Drive. CLI equivalents:
+```bash
+python scripts/train.py configs/e1_logspec_cnn.yaml --seed 0 --out CKPT/E1a/seed0 [--resume]
+python scripts/score.py CKPT/E1a/seed0/best.pt $VDETECT_DATA/itw/test/manifest.csv results/E1a_s0_itw.csv [--phone amr_nb]
+python scripts/probe_whisper.py --train FEAT/asvspoof2019_la/train --eval dev=FEAT/asvspoof2019_la/dev itw=FEAT/itw/test
+```
+
 ## First task: is real time feasible on the target GPU?
 ```bash
 python scripts/bench_whisper_latency.py --wav sample_id.wav --models base small medium --backends openai faster

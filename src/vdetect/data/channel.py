@@ -228,8 +228,8 @@ class PhoneAugment:
         self.p, self.loss_max, self.snr_range = p, loss_max, snr_range
         self.rng = np.random.default_rng(seed)
 
-    def sample(self) -> Channel:
-        r = self.rng
+    def sample(self, rng: np.random.Generator | None = None) -> Channel:
+        r = rng if rng is not None else self.rng
         codec = str(r.choice(self.codecs))
         bitrate = {"opus": int(r.choice(OPUS_BITRATES)),
                    "amr_nb": int(r.choice(AMR_NB_BITRATES))}.get(codec)
@@ -238,8 +238,12 @@ class PhoneAugment:
                if self.snr_range is not None and r.random() < 0.5 else None)
         return Channel(codec, bitrate, round(loss, 4), None if snr is None else round(snr, 1))
 
-    def __call__(self, x: np.ndarray, sr: int = SR) -> tuple[np.ndarray, dict | None]:
-        if self.rng.random() >= self.p:
+    def __call__(self, x: np.ndarray, sr: int = SR,
+                 rng: np.random.Generator | None = None) -> tuple[np.ndarray, dict | None]:
+        """Pass `rng` (e.g. seeded by epoch and file index) to make DataLoader workers
+        reproducible; without it the augmenter's own generator is used."""
+        r = rng if rng is not None else self.rng
+        if r.random() >= self.p:
             return np.asarray(x, dtype=np.float32), None
-        ch = self.sample()
-        return apply_channel(x, ch, sr, self.rng, self.ffmpeg), ch.params()
+        ch = self.sample(r)
+        return apply_channel(x, ch, sr, r, self.ffmpeg), ch.params()

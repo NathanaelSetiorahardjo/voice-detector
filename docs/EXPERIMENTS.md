@@ -5,9 +5,19 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 
 | ID | Config | Train | Seeds | Dev EER | ITW EER | MLAAD-H EER | ID EER | ID-ph EER | Commit | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P-enc | scripts/probe_whisper.py --features enc (Whisper small) | T1 | n/a | | | | | | | logistic regression, deterministic |
+| P-dec | scripts/probe_whisper.py --features dec (Whisper small) | T1 | n/a | | | | | | | |
+| P-both | scripts/probe_whisper.py --features both (Whisper small) | T1 | n/a | | | | | | | |
 | E1a | configs/e1_logspec_cnn.yaml | T1 | | | | | | | | |
+| E1a-phone | configs/e1_logspec_cnn_phone.yaml | T1 + phone aug | | | | | | | | |
 | E1b | configs/e1_aasist.yaml | T1 | | | | | | | | |
 | E2 | configs/e2_xlsr_aasist.yaml | T1 | | | | | | | | |
+
+## Phone channel (EER %, file level; AMR-NB never seen in training)
+| ID | Test set | Clean | Opus 12k | AMR-NB 12.2k | mu-law | Seeds | Commit | GPU |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| E1a | ITW | | | | | | | |
+| E1a-phone | ITW | | | | | | | |
 
 ## Latency
 | Date | GPU | Whisper | Backend | Encoder ms/window | Full decode ms/window | Fits 2 s? |
