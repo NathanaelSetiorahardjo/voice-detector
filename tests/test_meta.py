@@ -88,3 +88,63 @@ def test_write_meta_matches_preprocess_format(tmp_path, la_root):
         rows = list(csv.DictReader(f))
     assert list(rows[0]) == ["path", "label", "speaker_id"]
     assert rows[1] == {"path": "LA_T_0000002.flac", "label": "1", "speaker_id": "LA_0079"}
+
+
+# ---------------------------------------------------------------- open corpora
+
+def test_librispeech_meta(tmp_path):
+    for rel in ("1089/134686/1089-134686-0000.flac", "1089/134686/1089-134686-0001.flac",
+                "121/121726/121-121726-0000.flac"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes(b"")
+    rows = meta.librispeech_meta(tmp_path)
+    assert [r["speaker_id"] for r in rows] == ["ls_1089", "ls_1089", "ls_121"]
+    assert {r["label"] for r in rows} == {0}
+    assert rows[0]["path"] == "1089/134686/1089-134686-0000.flac"
+
+
+def test_vctk_meta_one_mic(tmp_path):
+    d = tmp_path / "wav48_silence_trimmed" / "p225"
+    d.mkdir(parents=True)
+    for name in ("p225_001_mic1.flac", "p225_001_mic2.flac"):
+        (d / name).write_bytes(b"")
+    rows = meta.vctk_meta(tmp_path)
+    assert rows == [{"path": "wav48_silence_trimmed/p225/p225_001_mic1.flac", "label": 0,
+                     "speaker_id": "vctk_p225"}]
+
+
+def test_commonvoice_meta(tmp_path):
+    tsv = tmp_path / "validated.tsv"
+    tsv.write_text("client_id\tpath\tsentence\tup_votes\n"
+                   "aaaaaaaaaaaaaaaaXXXX\tcv_id_1.mp3\tSaya \"pergi\".\t2\n"
+                   "bbbbbbbbbbbbbbbbYYYY\tcv_id_2.mp3\tKami datang.\t3\n", encoding="utf-8")
+    rows = meta.commonvoice_meta(tsv)
+    assert rows[0] == {"path": "clips/cv_id_1.mp3", "label": 0, "speaker_id": "cv_aaaaaaaaaaaaaaaa"}
+    assert len(rows) == 2
+
+
+def test_split_by_speaker_disjoint_and_stable():
+    rows = [{"path": f"{s}_{i}.mp3", "label": 0, "speaker_id": f"cv_{s}"}
+            for s in range(200) for i in range(3)]
+    a = meta.split_by_speaker(rows, {"calib": 0.5, "test": 0.5})
+    spk = {k: {r["speaker_id"] for r in v} for k, v in a.items()}
+    assert not spk["calib"] & spk["test"]
+    assert sum(len(v) for v in a.values()) == len(rows)
+    assert 60 < len(spk["calib"]) < 140
+    # adding new speakers never moves existing ones
+    more = rows + [{"path": "new.mp3", "label": 0, "speaker_id": "cv_new"}]
+    b = meta.split_by_speaker(more, {"calib": 0.5, "test": 0.5})
+    assert {r["path"] for r in a["calib"]} <= {r["path"] for r in b["calib"]}
+    with pytest.raises(ValueError):
+        meta.split_by_speaker(rows, {"calib": 0.5, "test": 0.4})
+
+
+def test_podcast_meta_requires_source(tmp_path):
+    p = tmp_path / "sources.csv"
+    p.write_text("file,show,episode_url,speaker,licence_note\n"
+                 "a.wav,ShowA,https://example.org/ep1,host,all rights reserved\n", encoding="utf-8")
+    assert meta.podcast_meta(p) == [{"path": "a.wav", "label": 0, "speaker_id": "pod_ShowA_host"}]
+    p.write_text("file,show,episode_url,speaker,licence_note\na.wav,ShowA,,host,x\n",
+                 encoding="utf-8")
+    with pytest.raises(ValueError):
+        meta.podcast_meta(p)

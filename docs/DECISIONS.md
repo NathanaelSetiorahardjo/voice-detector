@@ -4,6 +4,9 @@ Newest first. One line per decision: date · decision · why · who.
 
 | Date | Decision | Why | Who |
 | --- | --- | --- | --- |
+| 2026-11-24 | No Team A recordings. Real speech from open consented corpora (LibriSpeech, Common Voice incl. Indonesian, optionally VCTK train-side); fakes from ASVspoof 2019/5, In-the-Wild, MLAAD, WaveFake and our own set (stock-voice Indonesian TTS text-matched to Common Voice ID test; cloning only of consenting teammates or LibriSpeech test-clean). Podcasts = real-speech test set only, never cloned or redistributed, every clip cited in sources.csv. Never clone public figures. Full plan: docs/DATA_PLAN.md | Recording sessions blocked all experiments; open corpora give consented speech now and a clean ethics story for the paper | team |
+| 2026-11-24 | Phone channel: band-limit 300-3400 Hz, 8 kHz, codec from {G.711 mu/A-law, Opus 6-16 kbps, GSM 06.10, AMR-NB}, optional 20 ms packet loss and noise; training augmentation p=0.5 WITHOUT AMR-NB (held out); fixed test copies Opus 12k, AMR-NB 12.2k, mu-law (`vdetect.data.channel`) | App users upload phone recordings; a held-out codec measures generalisation, not memorisation | team |
+| 2026-11-24 | VCTK is never a test set for ASVspoof-trained models | ASVspoof 2019 LA is built from VCTK speakers and recordings | team |
 | 2026-11-10 | Colab local dirs: `01_data_prep.ipynb` works in `/content/prep` (scratch, deleted per dataset); `/content/data` is only for `colab_setup.ipynb` extracted splits (`VDETECT_DATA`) | 01 deletes `LOCAL/<dataset>` after each dataset; sharing `/content/data` would wipe splits colab_setup extracted in the same session | team |
 | 2026-10-20 | In-the-Wild licence recorded as conflicting: Apache 2.0 (Fraunhofer page) vs CC BY-SA 4.0 (Hugging Face card); we follow the stricter CC BY-SA 4.0. Source: huggingface.co/datasets/mueller91/In-The-Wild `release_in_the_wild.zip` (8,161,489,023 bytes). ASVspoof 2019 LA: Open Data Commons Attribution License (LICENSE_text.txt in the record), source Edinburgh DataShare doi:10.7488/ds/2555 `LA.zip` (7,640,952,520 bytes) | The two In-the-Wild sources disagree; we never redistribute the data, so this only affects attribution | team |
 | 2026-10-20 | Drive layout: shared folder `voice-detector-data` (owner's My Drive, team = Editor; teammates add a My Drive shortcut). Raw zips in `raw/`, preprocessed output in `processed/<dataset>/<split>/` as `audio.zip` + `manifest.csv` (+ `skipped.csv`). Built by `notebooks/01_data_prep.ipynb` (clean only) | One place for raw and processed data; one zip per split is fast to copy to /content | team |
@@ -21,7 +24,9 @@ Newest first. One line per decision: date · decision · why · who.
 | 2026-10-19 | T2 uses a fixed ASVspoof 5 subset | Compute budget | team (size TBD) |
 
 ## Open
-- [ ] Exact generators (check Indonesian support and ToS)
+- [ ] Exact generators (check Indonesian support and ToS): one multilingual TTS with stock Indonesian voices, one VC model
+- [ ] Verify licences marked *(check)* in docs/DATA_PLAN.md (ASVspoof 5, MLAAD, WaveFake)
+- [ ] Podcast list (shows, episodes) for the real-speech test set
 - [ ] ASVspoof 5 subset size
 - [ ] Whisper model size (decided by scripts/bench_whisper_latency.py); dev-laptop CPU reference logged 2026-10-20 (only base fits), still needs the demo laptop + Colab runs
 - [ ] Which laptop runs the live demo (re-run the latency bench on it before locking the Whisper size)
