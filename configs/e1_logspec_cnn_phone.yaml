@@ -1,0 +1,19 @@
+# E1a-phone: same as E1a, plus random phone channel (G.711, Opus, GSM; AMR-NB held out) on 50% of crops.
+experiment: E1a-phone
+model:
+  name: logspec_lcnn
+  width: 16
+  dropout: 0.5
+data:                       # relative to VDETECT_DATA
+  train: asvspoof2019_la/train
+  dev: asvspoof2019_la/dev
+train:
+  epochs: 30
+  batch_size: 64
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  patience: 5               # early stopping on DEV file-level EER
+  num_workers: 2
+  class_weight: balanced
+augment:
+  phone_p: 0.5
