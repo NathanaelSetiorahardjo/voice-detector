@@ -43,6 +43,14 @@ ASVspoof 2019 LA and In-the-Wild are downloaded and preprocessed on Colab by
 `notebooks/01_data_prep.ipynb` into the shared Drive folder `voice-detector-data`
 (`raw/` zips, `processed/<dataset>/<split>/`). `src/vdetect/data/meta.py` builds the `--meta` CSVs.
 
+## Whisper features (E3/E4)
+Precomputed once per split with frozen Whisper, saved to Drive as resumable shards:
+```bash
+python scripts/extract_whisper_features.py $VDETECT_DATA/asvspoof2019_la/train/manifest.csv \
+    /content/drive/MyDrive/voice-detector-data/features/whisper-small/asvspoof2019_la/train --language en
+```
+Load with `vdetect.asr.whisper_features.load_features(out_dir)`.
+
 ## First task: is real time feasible on the target GPU?
 ```bash
 python scripts/bench_whisper_latency.py --wav sample_id.wav --models base small medium --backends openai faster
