@@ -13,10 +13,19 @@ ASVspoof 2019 LA (CM protocols, one per official split; never re-split):
 
 In-the-Wild (test only, hard rule 1):
     release_in_the_wild/meta.csv with columns file,speaker,label; label is spoof | bona-fide
+
+Open bona fide corpora (docs/DATA_PLAN.md; all rows label 0):
+    LibriSpeech   <subset>/<spk>/<chapter>/<spk>-<chapter>-<utt>.flac      (CC BY 4.0)
+    VCTK 0.92     wav48_silence_trimmed/<spk>/<spk>_<utt>_mic1.flac          (CC BY 4.0)
+    Common Voice  <lang>/validated.tsv + clips/*.mp3                         (CC0)
+                  split BY SPEAKER into calib / test (hard rule 3), never cloned
+    Podcasts      sources.csv: file,show,episode_url,speaker,licence_note   (test only, never cloned)
+Speaker ids are prefixed with the corpus (ls_, vctk_, cv_) so they never collide across corpora.
 """
 from __future__ import annotations
 
 import csv
+import hashlib
 from pathlib import Path
 
 META_COLS = ("path", "label", "speaker_id")
@@ -74,6 +83,93 @@ def itw_meta(meta_csv: str | Path) -> list[dict]:
             rows.append({"path": r["file"], "label": ITW_KEYS[r["label"]],
                          "speaker_id": r["speaker"]})
     _check_unique(rows, meta_csv)
+    return rows
+
+
+def librispeech_meta(subset_dir: str | Path) -> list[dict]:
+    """LibriSpeech subset folder (e.g. LibriSpeech/test-clean) -> bona fide rows."""
+    root = Path(subset_dir)
+    rows = [{"path": p.relative_to(root).as_posix(), "label": 0,
+             "speaker_id": f"ls_{p.name.split('-')[0]}"}
+            for p in sorted(root.glob("*/*/*.flac"))]
+    if not rows:
+        raise ValueError(f"{root}: no <spk>/<chapter>/*.flac files found")
+    return rows
+
+
+def vctk_meta(vctk_root: str | Path, mic: str = "mic1") -> list[dict]:
+    """VCTK 0.92 root (holding wav48_silence_trimmed/) -> bona fide rows, one mic only.
+
+    Note: ASVspoof 2019 LA is built from VCTK speakers, so VCTK must never be a TEST set for
+    models trained on ASVspoof (speaker and recording overlap). Train-side only.
+    """
+    root = Path(vctk_root) / "wav48_silence_trimmed"
+    rows = [{"path": p.relative_to(root.parent).as_posix(), "label": 0,
+             "speaker_id": f"vctk_{p.parent.name}"}
+            for p in sorted(root.glob(f"*/*_{mic}.flac"))]
+    if not rows:
+        raise ValueError(f"{root}: no */*_{mic}.flac files found")
+    return rows
+
+
+def commonvoice_meta(tsv: str | Path) -> list[dict]:
+    """Common Voice validated.tsv -> bona fide rows (path = clips/<file>, speaker = client_id)."""
+    rows = []
+    with open(tsv, newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
+        need = {"client_id", "path", "sentence"}
+        if not need <= set(reader.fieldnames or ()):
+            raise ValueError(f"{tsv}: expected columns {sorted(need)}, got {reader.fieldnames}")
+        for r in reader:
+            rows.append({"path": f"clips/{r['path']}", "label": 0,
+                         "speaker_id": f"cv_{r['client_id'][:16]}"})
+    _check_unique(rows, tsv)
+    return rows
+
+
+def split_by_speaker(rows: list[dict], fractions: dict[str, float],
+                     salt: str = "vdetect-2026") -> dict[str, list[dict]]:
+    """Deterministic speaker-disjoint split. A speaker's split depends only on its id and salt,
+    so adding rows (a newer Common Voice release) never moves an existing speaker.
+
+    fractions e.g. {"calib": 0.5, "test": 0.5}; they must sum to 1.
+    """
+    if abs(sum(fractions.values()) - 1) > 1e-9:
+        raise ValueError(f"fractions must sum to 1, got {fractions}")
+    edges, acc = [], 0.0
+    for name, frac in fractions.items():
+        acc += frac
+        edges.append((acc, name))
+    out = {name: [] for name in fractions}
+    for r in rows:
+        h = hashlib.sha256(f"{salt}:{r['speaker_id']}".encode()).digest()
+        u = int.from_bytes(h[:8], "big") / 2 ** 64
+        name = next((n for e, n in edges if u < e), edges[-1][1])
+        out[name].append(r)
+    return out
+
+
+PODCAST_COLS = ("file", "show", "episode_url", "speaker", "licence_note")
+
+
+def podcast_meta(sources_csv: str | Path) -> list[dict]:
+    """Podcast real-speech TEST set. sources_csv lists every clip with its public source.
+
+    Clips are never cloned, never used for training/normalisation/thresholds, never
+    redistributed; only sources.csv (no audio) may be shared. All rows are bona fide (0).
+    """
+    rows = []
+    with open(sources_csv, newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        missing = set(PODCAST_COLS) - set(reader.fieldnames or ())
+        if missing:
+            raise ValueError(f"{sources_csv}: missing columns {sorted(missing)}")
+        for n, r in enumerate(reader, 2):
+            if not r["episode_url"].strip():
+                raise ValueError(f"{sources_csv}:{n}: every clip needs its episode_url (citation)")
+            rows.append({"path": r["file"], "label": 0,
+                         "speaker_id": f"pod_{r['show'].strip()}_{r['speaker'].strip()}"})
+    _check_unique(rows, sources_csv)
     return rows
 
 

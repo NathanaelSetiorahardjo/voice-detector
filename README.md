@@ -37,7 +37,7 @@ Writes WAVs plus `manifest.csv` (path, label, dataset, speaker_id, duration_s) a
 python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X --dataset X --meta X_meta.csv
 python scripts/preprocess.py $VDETECT_DATA/raw/X $VDETECT_DATA/proc/X_phone --dataset X --meta X_meta.csv --phone
 ```
-`--phone` needs ffmpeg with libopus, on PATH or in `VDETECT_FFMPEG` (Colab's apt ffmpeg has it).
+Data sources and the phone-channel plan: docs/DATA_PLAN.md. `--phone` needs ffmpeg with libopus, on PATH or in `VDETECT_FFMPEG` (Colab's apt ffmpeg has it).
 
 ASVspoof 2019 LA and In-the-Wild are downloaded and preprocessed on Colab by
 `notebooks/01_data_prep.ipynb` into the shared Drive folder `voice-detector-data`

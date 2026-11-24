@@ -30,19 +30,29 @@ improve spoof detection over an XLS-R + AASIST acoustic model, especially on Ind
 - T2: T1 + fixed ASVspoof 5 subset + MLAAD/M-AILABS subset (rest of MLAAD held out as unseen generators).
 
 ## Hard rules (a violation invalidates results)
-1. Test sets (In-the-Wild, held-out MLAAD, Common Voice false-alarm split, Team Indonesian set)
-   are NEVER used for training, normalisation statistics, early stopping or threshold selection.
+1. Test sets (In-the-Wild, held-out MLAAD, Common Voice ID test split, our Indonesian synthetic set,
+   podcasts, LibriSpeech clone set, ASVspoof 2019 eval) are NEVER used for training, normalisation
+   statistics, early stopping or threshold selection.
 2. Splits are defined once in data manifests (CSV) and committed. Never re-split ad hoc.
 3. Common Voice speakers are never cloned. Common Voice ID is split BY SPEAKER into calibration and test.
 4. Every reported number comes from a config in configs/ plus a seed, and is logged in docs/EXPERIMENTS.md.
 5. Report EER as mean ± sd over >= 3 seeds. Indonesian set also gets bootstrap 95% CIs.
 6. No audio, checkpoints, or the synthetic Indonesian set are committed or shared publicly.
-7. No private phone calls are collected. Cloning only from consenting team members/volunteers.
+7. No private phone calls are collected and we record nobody. Cloning only from consenting team
+   members or within a corpus licence (LibriSpeech test-clean). Never clone Common Voice speakers,
+   podcast speakers or public figures. Podcasts are a real-speech TEST set only, never redistributed.
+
+## Data
+docs/DATA_PLAN.md lists every corpus, its role and licence, and the phone-channel plan.
+No Team A recordings: real speech comes from open consented corpora, fakes from existing benchmarks
+and our own TTS/VC set. Users upload phone recordings, so every test set also gets phone copies
+(src/vdetect/data/channel.py); AMR-NB is held out of training augmentation.
 
 ## Experiments
 E1 baselines (log-spec CNN, AASIST) · E2 XLS-R+AASIST · E3 +Whisper features · E4 +decoding stats ·
-E5 cross-dataset (T1/T2 → ITW, MLAAD held-out) · E6 Indonesian set · E7 window sweep 2/4/6 s ·
-E8 Whisper WER real vs fake. E4 confound check: does it hold on the matched set AND the phone copy?
+E5 cross-dataset (T1/T2 → ITW, MLAAD held-out) · E6 Indonesian (Common Voice ID test vs our
+text-matched TTS/VC fakes) · E7 window sweep 2/4/6 s · E8 Whisper WER real vs fake.
+E4 confound check: does it hold on the matched set AND the phone copy?
 
 ## Real-time budget
 Deadline = 2 s per window (the hop). Whisper pads to 30 s: 7.5x per window, ~15x per second of stream.
