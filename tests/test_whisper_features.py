@@ -126,3 +126,21 @@ def test_load_features_detects_missing_shard(tmp_path, feat):
     paths[2].unlink()
     with pytest.raises(FileNotFoundError):
         wf.load_features(out)
+
+
+def test_fp16_activations_keep_float32_weights(tiny):
+    """Colab A100 crash: model.half() made Whisper's float32 LayerNorm see half weights.
+    fp16 must only change the activations, like whisper.decode(fp16=True)."""
+    f16 = wf.WhisperFeaturizer("tiny-random", "en", device="cpu", model=tiny, max_tokens=4,
+                               fp16=True)
+    assert all(p.dtype == torch.float32 for p in f16.model.parameters())
+    try:
+        r16 = f16(noise(2, seed=3))
+    except RuntimeError as e:  # some CPU builds lack half kernels; the dtype check above holds
+        if "not implemented for 'Half'" in str(e):
+            pytest.skip(str(e))
+        raise
+    r32 = wf.WhisperFeaturizer("tiny-random", "en", device="cpu", model=tiny, max_tokens=4,
+                               fp16=False)(noise(2, seed=3))
+    assert r16.enc.shape == r32.enc.shape and np.isfinite(r16.enc).all()
+    assert np.allclose(r16.enc, r32.enc, atol=0.05)
