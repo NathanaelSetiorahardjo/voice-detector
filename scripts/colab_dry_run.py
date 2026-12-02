@@ -246,7 +246,8 @@ def main(argv=None) -> int:
         (nbs / "colab_setup.ipynb", [], "colab_setup"),
         (nbs / "01_data_prep.ipynb",
          [('"bytes": 7_640_952_520', f'"bytes": {la.stat().st_size}'),
-          ('"bytes": 8_161_489_023', f'"bytes": {itw.stat().st_size}')], "01_data_prep"),
+          ('"bytes": 8_161_489_023', f'"bytes": {itw.stat().st_size}'),
+          ("PART_SIZE = 2000", "PART_SIZE = 5")], "01_data_prep"),  # several parts per split
         (nbs / "02_first_experiments.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 2")],
          "02_first_experiments_run1"),
         (nbs / "02_first_experiments.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 3")],
@@ -280,6 +281,10 @@ def check_outputs(drive_root: Path, out_dir: Path) -> bool:
     for split in ("asvspoof2019_la/train", "asvspoof2019_la/dev", "asvspoof2019_la/eval", "itw/test"):
         if not (drive_root / "processed" / split / "manifest.csv").exists():
             problems.append(f"processed/{split}/manifest.csv missing")
+    for split in ("asvspoof2019_la/train", "asvspoof2019_la/dev"):
+        d = drive_root / "processed" / split
+        if len(list(d.glob("audio_*.zip"))) < 2 or list(d.glob("part_*.csv")):
+            problems.append(f"processed/{split}: expected several audio_*.zip parts, no part CSVs")
     for name in ("E1a", "E1a-phone"):
         lines = (drive_root / "checkpoints" / name / "seed0" / "metrics.jsonl").read_text().splitlines()
         epochs = [json.loads(x)["epoch"] for x in lines]

@@ -206,37 +206,93 @@ def iter_audio(in_dir: Path) -> Iterable[Path]:
     return sorted(p for p in in_dir.rglob("*") if p.suffix.lower() in AUDIO_EXTS)
 
 
+def resolve_workers(workers="auto") -> int:
+    """Worker processes for preprocessing. "auto" = every CPU core; 0 or 1 = no pool."""
+    if workers is None or workers == "auto":
+        try:
+            return len(os.sched_getaffinity(0))
+        except AttributeError:  # Windows / macOS
+            return os.cpu_count() or 1
+    return int(workers)
+
+
+def _init_worker() -> None:
+    """One torch thread per worker: N workers x N threads would oversubscribe the cores."""
+    try:
+        import torch
+        torch.set_num_threads(1)
+    except ImportError:
+        pass
+
+
+def _process_one(job):
+    """Worker: preprocess one file and write its WAV. -> (rel, (out_rel, duration_s) | None, reason)."""
+    src, rel, out_dir, detector, phone, target_lufs, ffmpeg = job
+    try:
+        audio = preprocess(load_audio(src), detector, phone, target_lufs, ffmpeg)
+        if audio is None:
+            raise ValueError("no speech detected")
+    except ValueError as e:
+        return rel, None, str(e)
+    out_rel = Path(rel).with_suffix(".wav").as_posix()
+    dst = Path(out_dir) / out_rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(dst), audio, SR, subtype="PCM_16")
+    return rel, (out_rel, round(len(audio) / SR, 3)), None
+
+
+def process_files(in_dir: str | Path, rels: list[str], out_dir: str | Path, dataset: str,
+                  meta: Callable[[str], FileMeta], detector: SpeechDetector = silero_speech,
+                  phone: bool = False, target_lufs: float = TARGET_LUFS,
+                  ffmpeg: str | None = None, workers="auto") -> tuple[list[dict], list[dict]]:
+    """Preprocess the files `rels` (POSIX paths relative to in_dir) into out_dir as .wav.
+
+    Files are processed in parallel by `workers` processes (each file is independent, so the
+    output does not depend on the worker count); rows come back in the order of `rels`.
+    `meta` is only called in this process. Returns (manifest rows, skipped rows).
+    """
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    in_dir, out_dir = Path(in_dir), Path(out_dir)
+    if phone:
+        ffmpeg = require_libopus(ffmpeg)  # fail before touching any file
+    out_dir.mkdir(parents=True, exist_ok=True)
+    jobs = [(in_dir / rel, rel, out_dir, detector, phone, target_lufs, ffmpeg) for rel in rels]
+    n = min(resolve_workers(workers), len(jobs))
+    rows, skipped = [], []
+    # "spawn", not fork: forking a multi-threaded parent (a Jupyter kernel, torch) can deadlock.
+    ex = (ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn"),
+                              initializer=_init_worker) if n > 1 else None)
+    try:
+        results = ex.map(_process_one, jobs, chunksize=4) if ex else map(_process_one, jobs)
+        for rel, ok, reason in results:
+            if ok is None:
+                skipped.append({"path": rel, "reason": reason})
+                continue
+            m = meta(rel)
+            rows.append({"path": ok[0], "label": m.label, "dataset": dataset,
+                         "speaker_id": m.speaker_id, "duration_s": ok[1]})
+    finally:
+        if ex:
+            ex.shutdown()
+    return rows, skipped
+
+
 def process_folder(in_dir: str | Path, out_dir: str | Path, dataset: str,
                    meta: Callable[[str], FileMeta], detector: SpeechDetector = silero_speech,
                    phone: bool = False, target_lufs: float = TARGET_LUFS,
-                   ffmpeg: str | None = None) -> tuple[list[dict], list[dict]]:
+                   ffmpeg: str | None = None, workers=0) -> tuple[list[dict], list[dict]]:
     """Preprocess every audio file under in_dir into out_dir (same relative layout, .wav).
 
     `meta(rel_path)` gives label/speaker for an input path relative to in_dir (POSIX style).
     Writes out_dir/manifest.csv (MANIFEST_COLS; path relative to out_dir) and, if any file was
     dropped, out_dir/skipped.csv (path, reason). Returns (manifest rows, skipped rows).
+    `workers`: processes in parallel ("auto" = all cores; 0 = in this process).
     """
     in_dir, out_dir = Path(in_dir), Path(out_dir)
-    if phone:
-        ffmpeg = require_libopus(ffmpeg)  # fail before touching any file
-    rows, skipped = [], []
-    for src in iter_audio(in_dir):
-        rel = src.relative_to(in_dir).as_posix()
-        m = meta(rel)
-        try:
-            audio = preprocess(load_audio(src), detector, phone, target_lufs, ffmpeg)
-            if audio is None:
-                raise ValueError("no speech detected")
-        except ValueError as e:
-            skipped.append({"path": rel, "reason": str(e)})
-            continue
-        out_rel = Path(rel).with_suffix(".wav").as_posix()
-        dst = out_dir / out_rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        sf.write(str(dst), audio, SR, subtype="PCM_16")
-        rows.append({"path": out_rel, "label": m.label, "dataset": dataset,
-                     "speaker_id": m.speaker_id, "duration_s": round(len(audio) / SR, 3)})
-    out_dir.mkdir(parents=True, exist_ok=True)
+    rels = [src.relative_to(in_dir).as_posix() for src in iter_audio(in_dir)]
+    rows, skipped = process_files(in_dir, rels, out_dir, dataset, meta, detector, phone,
+                                  target_lufs, ffmpeg, workers)
     _write_csv(out_dir / "manifest.csv", MANIFEST_COLS, rows)
     if skipped:
         _write_csv(out_dir / "skipped.csv", ("path", "reason"), skipped)

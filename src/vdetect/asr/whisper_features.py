@@ -59,8 +59,10 @@ class WhisperFeaturizer:
             model = whisper.load_model(model_name, device=self.device, download_root=download_root)
         self.model = model.to(self.device).eval()
         self.fp16 = (self.device != "cpu") if fp16 is None else fp16
-        if self.fp16:
-            self.model = self.model.half()
+        # fp16 = half-precision ACTIVATIONS (the mel input), exactly like whisper.decode(): the
+        # weights stay float32. Whisper's Linear/Conv cast weights to the input dtype, but its
+        # LayerNorm runs in float32 with the float32 weights, so model.half() breaks LayerNorm
+        # ("expected scalar type Float but found Half" on CUDA with current torch).
         self.model_name, self.language = model_name, language
         self.enc_frames = int(round(window_sec * FRAMES_PER_SEC))
         self.max_tokens = max_tokens
