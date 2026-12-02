@@ -45,6 +45,7 @@ class TrainCrops(Dataset):
         self.win = int(round(window_sec * SR))
         self.augment = augment
         self.seed, self.epoch = seed, 0
+        self._paths, self._labels = self.df["path"].tolist(), self.df["label"].to_numpy()
 
     def set_epoch(self, epoch: int) -> None:
         """Crops depend on (seed, epoch, index) only, so a resumed run sees the same crops."""
@@ -54,8 +55,7 @@ class TrainCrops(Dataset):
         return len(self.df)
 
     def __getitem__(self, i):
-        row = self.df.iloc[i]
-        audio = _load(self.root / row["path"])
+        audio = _load(self.root / self._paths[i])
         rng = np.random.default_rng([self.seed, self.epoch, i])
         if len(audio) > self.win:
             s = int(rng.integers(0, len(audio) - self.win + 1))
@@ -64,7 +64,7 @@ class TrainCrops(Dataset):
             audio = np.pad(audio, (0, self.win - len(audio)))
         if self.augment is not None:
             audio, _ = self.augment(audio, rng=rng)
-        return torch.from_numpy(np.ascontiguousarray(audio, dtype=np.float32)), int(row["label"])
+        return torch.from_numpy(np.ascontiguousarray(audio, dtype=np.float32)), int(self._labels[i])
 
     def labels(self) -> np.ndarray:
         return self.df["label"].to_numpy()
@@ -84,6 +84,8 @@ class EvalWindows(Dataset):
         else:
             n = [len(self._windows(i)) for i in range(len(self.df))]
         self.index = [(f, w) for f, k in enumerate(n) for w in range(k)]
+        self._labels = self.df["label"].to_numpy()
+        self._paths = self.df["path"].tolist()
         self._cache = (None, None)
 
     def _n_windows(self, dur: float) -> int:
@@ -92,7 +94,7 @@ class EvalWindows(Dataset):
 
     def _windows(self, f: int) -> np.ndarray:
         if self._cache[0] != f:
-            audio = _load(self.root / self.df.iloc[f]["path"])
+            audio = _load(self.root / self._paths[f])
             if self.transform is not None:
                 audio = self.transform(audio)
             self._cache = (f, make_windows(audio, SR, self.window_sec, self.hop_sec))
@@ -105,4 +107,4 @@ class EvalWindows(Dataset):
         f, w = self.index[i]
         wins = self._windows(f)
         win = wins[min(w, len(wins) - 1)]
-        return torch.from_numpy(win), int(self.df.iloc[f]["label"]), f
+        return torch.from_numpy(win), int(self._labels[f]), f

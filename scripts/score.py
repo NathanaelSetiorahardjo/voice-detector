@@ -28,14 +28,14 @@ def main(argv=None) -> int:
     ap.add_argument("out_csv", type=Path)
     ap.add_argument("--phone", choices=[c.codec for c in test_channels()])
     ap.add_argument("--batch-size", type=int, default=64)
-    ap.add_argument("--num-workers", type=int, default=2)
+    ap.add_argument("--num-workers", default="auto", help='"auto" (CPUs - 1, max 10) or a number')
     args = ap.parse_args(argv)
     if args.phone and args.phone not in available_codecs():
         print(f"this ffmpeg cannot encode {args.phone} (have {available_codecs()}); "
               "set VDETECT_FFMPEG to a build that can", flush=True)
         return 1
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    ck = torch.load(args.ckpt, map_location=device, weights_only=False)
+    ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
     model = build_model(cfg["model"]).to(device)
     model.load_state_dict(ck["model"])
