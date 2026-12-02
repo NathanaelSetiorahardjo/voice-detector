@@ -7,11 +7,14 @@ Read **CLAUDE.md** first: design decisions and hard rules live there.
 
 ## Setup on Colab (main workflow)
 We have no team GPU; training runs on Google Colab.
-1. In Colab, open the key icon (Secrets) and add `GITHUB_TOKEN`: a fine-grained token with read access
-   to this repo. Enable notebook access for it.
-2. Open `notebooks/colab_setup.ipynb` (File > Open notebook > GitHub) and run all cells. It mounts Drive,
-   clones the repo, installs it, runs the tests and prints the GPU type.
-3. List the preprocessed splits you need in `SPLITS` (Data cell) to extract them to /content.
+1. Open `notebooks/colab_setup.ipynb` (File > Open notebook > GitHub) and run all cells. It mounts Drive,
+   clones the repo (public, so no token or Colab Secret is needed), installs it, runs the tests and
+   prints the GPU type.
+2. List the preprocessed splits you need in `SPLITS` (Data cell) to extract them to /content.
+3. Training: `notebooks/02_first_experiments.ipynb` is self-contained (Drive shortcut, A100 runtime,
+   run all; it resumes after a disconnect and disconnects the runtime when done).
+   Before a long GPU session, `python scripts/colab_dry_run.py` runs all three notebooks locally on tiny
+   fake data (see its docstring).
 
 Colab rules (full list in CLAUDE.md, "Compute: Colab"): checkpoint to Drive every epoch and use `--resume`;
 one zip per split in the shared Drive folder (`voice-detector-data`), extracted to /content each session; Whisper features are

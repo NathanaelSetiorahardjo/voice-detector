@@ -13,7 +13,7 @@ train:
   lr: 3.0e-4
   weight_decay: 1.0e-4
   patience: 5               # early stopping on DEV file-level EER
-  num_workers: 2
+  num_workers: auto         # CPUs - 1 (max 10); does not change results
   class_weight: balanced
 augment:
   phone_p: 0.0

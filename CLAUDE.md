@@ -66,7 +66,8 @@ We train on Google Colab, not a team GPU. Sessions die without warning, so:
   (never train off the mounted Drive directly). Point VDETECT_DATA at the extracted copy.
 - Whisper features are precomputed once and saved to Drive; never recompute per session.
 - Every logged result records the GPU type (e.g. T4, L4, A100) alongside config and seed.
-- Start each session with notebooks/colab_setup.ipynb. GitHub token comes from Colab Secrets, never hard-coded.
+- Start each session with notebooks/colab_setup.ipynb. The repo is public: clone without a token.
+- Before a long GPU session, run `python scripts/colab_dry_run.py` (all notebooks on tiny fake data).
 
 ## Code conventions
 - Python >= 3.10. Package lives in src/vdetect. Configs are YAML in configs/.

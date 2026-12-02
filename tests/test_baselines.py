@@ -10,7 +10,7 @@ torch = pytest.importorskip("torch")
 from vdetect.data.channel import PhoneAugment  # noqa: E402
 from vdetect.data.dataset import EvalWindows, TrainCrops  # noqa: E402
 from vdetect.models.logspec_cnn import LogSpecLCNN  # noqa: E402
-from vdetect.train import evaluate, file_scores, fit  # noqa: E402
+from vdetect.train import evaluate, file_scores, fit, resolve_num_workers  # noqa: E402
 
 SR = 16000
 
@@ -89,6 +89,40 @@ def test_fit_learns_toy_task_and_resumes(tmp_path):
     # best.pt really is the best dev epoch, and re-scoring it reproduces the logged EER
     assert best["dev"]["eer_file"] == min(l["dev_eer_file"] for l in lines)
     assert evaluate(m, EvalWindows(dev))["eer_file"] == pytest.approx(best["dev"]["eer_file"])
+
+
+def test_resume_loads_checkpoint_on_cpu_and_finished_run_is_a_no_op(tmp_path, monkeypatch):
+    """Colab bug: torch.load(map_location="cuda") moved the saved RNG state to the GPU and
+    torch.set_rng_state() then refused it, so every GPU resume crashed. The checkpoint must be
+    loaded on the CPU (load_state_dict moves weights/optimizer state to the model's device)."""
+    man = make_split(tmp_path / "train", n=8)
+    dev = make_split(tmp_path / "dev", n=6, seed=1)
+    out = tmp_path / "ckpt"
+    kw = dict(batch_size=8, lr=3e-3, patience=10, num_workers=0, seed=0, device="cpu",
+              log=lambda *_: None)
+    fit(LogSpecLCNN(width=4), TrainCrops(man), EvalWindows(dev), out, epochs=2, **kw)
+    assert not list(out.glob("*.tmp"))  # atomic saves leave no temp files behind
+    seen = []
+    real_load = torch.load
+
+    def spy(*a, **k):
+        seen.append(k.get("map_location"))
+        return real_load(*a, **k)
+
+    monkeypatch.setattr(torch, "load", spy)
+    logs = []
+    state = fit(LogSpecLCNN(width=4), TrainCrops(man), EvalWindows(dev), out, epochs=2,
+                resume=True, **{**kw, "log": logs.append})
+    assert seen == ["cpu"]
+    assert state["epoch"] == 2 and "already finished" in logs[0]
+    lines = (out / "metrics.jsonl").read_text().splitlines()
+    assert len(lines) == 2  # a finished run re-run by "Run all" trains nothing more
+
+
+def test_resolve_num_workers():
+    assert resolve_num_workers(0) == 0 and resolve_num_workers("3") == 3
+    n = resolve_num_workers("auto")
+    assert 0 <= n <= 10 and resolve_num_workers(None) == n
 
 
 def test_lcnn_learns_separable_task():

@@ -126,11 +126,14 @@ class WhisperFeaturizer:
                 ent = (-(logp.exp() * logp.nan_to_num(neginf=0.0)).sum(-1)).clamp_min(0.0)
                 nxt = logp.argmax(-1)
                 lp_sel = logp.gather(1, nxt[:, None])[:, 0]
+                # One device->host copy per step (per-element float()/int() on CUDA tensors
+                # forced a GPU sync for every window at every step).
+                lp_c, ent_c, nxt_c = (t.tolist() for t in (lp_sel, ent, nxt))
                 for b in torch.nonzero(~done).flatten().tolist():
-                    lps[b].append(float(lp_sel[b]))
-                    ents[b].append(float(ent[b]))
-                    if int(nxt[b]) != tok.eot:
-                        out[b].append(int(nxt[b]))
+                    lps[b].append(lp_c[b])
+                    ents[b].append(ent_c[b])
+                    if nxt_c[b] != tok.eot:
+                        out[b].append(nxt_c[b])
                 nxt = torch.where(done, torch.full_like(nxt, tok.eot), nxt)
                 done |= nxt == tok.eot
                 tokens = torch.cat([tokens, nxt[:, None]], dim=1)
