@@ -13,4 +13,5 @@ data_root: ${VDETECT_DATA}
 whisper:
   model: small        # decided by bench_whisper_latency.py
   backend: faster     # openai | faster
-  language: id        # fixed per evaluation set, never auto-detect
+  language: id        # fixed per evaluation set, never auto-detect (en for ASVspoof/ITW/LibriSpeech)
+  max_tokens: 96      # greedy decode cap per 4 s window
