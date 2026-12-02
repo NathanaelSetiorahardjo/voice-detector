@@ -53,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     lab.add_argument("--meta", type=Path)
     ap.add_argument("--phone", action="store_true", help="write the Opus narrowband phone copy")
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    ap.add_argument("--workers", default="auto",
+                    help='parallel processes: "auto" = all CPU cores (default), 0 = one process')
     args = ap.parse_args(argv)
 
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))["preprocess"]
@@ -83,7 +85,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     rows, skipped = process_folder(args.in_dir, args.out_dir, args.dataset, get_meta, detector,
-                                   phone=args.phone, target_lufs=cfg["target_lufs"], ffmpeg=ffmpeg)
+                                   phone=args.phone, target_lufs=cfg["target_lufs"], ffmpeg=ffmpeg,
+                                   workers=args.workers)
     print(f"wrote {len(rows)} files to {args.out_dir} (manifest.csv); skipped {len(skipped)}"
           + (" (see skipped.csv)" if skipped else ""))
     return 0
