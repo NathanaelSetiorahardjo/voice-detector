@@ -91,6 +91,10 @@ ffmpeg -y -i data/test_clip.mp3 -ac 1 -ar 16000 -c:a pcm_s16le data/test_clip.wa
 Then:
 1. Check the transcripts it prints match what you said. If not, the clip is wrong; don't log the numbers.
 2. Run it twice. Numbers vary ~10% between runs; if they differ a lot, something else is using the CPU.
-3. Add the rows to the Latency table above (Date, GPU = `none (CPU, <your laptop>)`), plus a short
+3. For the app's end-to-end time per window (speech check + loudness + scorer + Whisper), also run
+   `python scripts/bench_backend_latency.py --wav data/test_clip.wav --whisper base` (and `small`);
+   it needs the full install (`pip install -r requirements.txt` then `pip install -e .`), see
+   app/backend/README.md. Note its output in your machine section.
+4. Add the rows to the Latency table above (Date, GPU = `none (CPU, <your laptop>)`), plus a short
    section with your CPU, cores/threads, RAM, OS, power state and the package versions
    (`.venv/Scripts/python -m pip show torch openai-whisper faster-whisper ctranslate2`).

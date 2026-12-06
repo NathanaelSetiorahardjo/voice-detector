@@ -1,0 +1,57 @@
+# Settings for the real-time app backend (app/backend, src/vdetect/streaming).
+# Window, hop and verdict averaging match the locked design in CLAUDE.md / configs/base.yaml.
+sample_rate: 16000
+window_sec: 4.0
+hop_sec: 2.0
+verdict_avg_windows: 3      # live verdict = mean of the last 3 scored windows
+language: id                # fixed, never auto-detected (CLAUDE.md)
+
+# Decision threshold on the 0-1 spoof score. PLACEHOLDER: the real value is set on the
+# Common Voice ID calibration split at a target false-alarm rate (docs/DECISIONS.md, Open).
+threshold: 0.5
+
+# Display bands on score_0_100: < real_below -> "likely real", > synthetic_above ->
+# "likely synthetic", otherwise "unclear" (30 and 70 themselves are "unclear").
+bands:
+  real_below: 30
+  synthetic_above: 70
+note: "estimate, not proof"
+
+# Uploads (/analyze)
+min_speech_sec: 3.0         # after silence trimming; shorter -> error "too_short"
+max_upload_mb: 25
+max_duration_sec: 300       # longer files are cut to this length (warning "truncated")
+
+# Live stream (/stream)
+transcript_max_chars: 2000  # running transcript keeps only the newest characters
+
+# "Too noisy" flag: rough SNR = 90th / 10th percentile of 20 ms frame power (processor.py).
+# UNCALIBRATED: 10 dB is a starting guess, not tuned on real recordings. A warning only.
+noise:
+  snr_db_below: 10.0
+
+preprocess:
+  target_lufs: -23.0
+  vad_threshold: 0.5        # silero-vad, same as data preprocessing
+  vad_speech_pad_ms: 30
+
+# Spoof scorer. "dummy" returns placeholder scores (NOT a detector) and every response then
+# carries the warning "dummy_scorer". "factory" calls `factory` ("module:function") with
+# (checkpoint=..., device=..., language=...) and uses the Scorer it returns; see
+# src/vdetect/streaming/scorer.py. Checkpoints live outside git (Drive / checkpoints/).
+scorer:
+  kind: dummy               # dummy | factory
+  factory: null             # e.g. "vdetect.fusion.app_scorer:build_scorer"
+  checkpoint: null          # or env var VDETECT_SCORER_CKPT
+  device: null              # null = cuda if available, else cpu
+
+# Transcript source.
+#   openai : openai-whisper through vdetect.asr.whisper_features (same code as the features)
+#   scorer : take the text from the scorer's own Whisper pass (no second Whisper run)
+#   faster : faster-whisper (latency reference only per docs/DECISIONS.md 2026-11-24)
+#   none   : no transcript
+transcriber:
+  backend: openai
+  model: base               # base fits the CPU laptop; small needs a GPU (docs/EXPERIMENTS.md)
+  device: null
+  max_tokens: 96
