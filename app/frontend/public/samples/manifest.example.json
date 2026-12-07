@@ -1,0 +1,22 @@
+{
+  "samples": [
+    {
+      "id": "sample-a",
+      "file": "REPLACE-WITH-LOCAL-FILE-NAME.wav",
+      "title": { "id": "Contoh A", "en": "Sample A" },
+      "kind": "real",
+      "language": "id",
+      "source": "Common Voice ID, test split, clip id: FILL IN",
+      "licence": "CC0"
+    },
+    {
+      "id": "sample-b",
+      "file": "REPLACE-WITH-LOCAL-FILE-NAME.flac",
+      "title": { "id": "Contoh B", "en": "Sample B" },
+      "kind": "fake",
+      "language": "en",
+      "source": "ASVspoof 2019 LA, eval split, file id: FILL IN",
+      "licence": "ODC-By"
+    }
+  ]
+}
