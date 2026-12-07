@@ -1,0 +1,25 @@
+node_modules
+dist
+*.local
+.env
+.env.*
+!.env.example
+
+# Audio never goes into git (CLAUDE.md hard rule 6). Sample clips live here locally only.
+public/samples/*
+!public/samples/README.md
+!public/samples/manifest.example.json
+
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.opus
+*.m4a
+*.aac
+*.amr
+*.3gp
+*.webm
+*.wma
+*.aiff
+*.mp4
