@@ -43,6 +43,7 @@ from vdetect.data.fakes import read_fake_manifest, write_fake_manifest
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "indo_vc_knnvc.yaml"
 SR = 16000
 MIN_RMS = 0.01  # same near-silence rule as gen_tts.py
+MAX_PEAK = 0.99  # louder output is scaled down as a whole, never clipped
 
 
 # ---------------------------------------------------------------- pure helpers (tested)
@@ -92,6 +93,12 @@ def read_exclude(path: str | Path | None) -> set[str]:
         return {r["path"] for r in csv.DictReader(f)}
 
 
+def fit_peak(audio: np.ndarray, peak: float = MAX_PEAK) -> np.ndarray:
+    """Scale the whole clip down if it would clip; quieter clips are left as they are."""
+    top = float(np.max(np.abs(audio))) if audio.size else 0.0
+    return audio * (peak / top) if top > peak else audio
+
+
 def write_wav_atomic(dst: Path, audio: np.ndarray, sr: int) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".part")
@@ -103,7 +110,8 @@ def convert_all(items: list[dict], tts_dir: Path, out_dir: Path, convert, *, gen
                 voice: str, sr: int = SR, log=print) -> tuple[list[dict], list[dict]]:
     """Convert every item whose WAV does not exist yet; return (manifest rows, source rows).
 
-    convert(path) -> 1-D float audio at `sr`. Existing WAVs are never touched. Empty,
+    convert(path) -> 1-D float audio at `sr`. Existing WAVs are never touched. Output that
+    would clip is scaled down as a whole (fit_peak). Empty,
     non-finite or near-silent output stops the run (kNN-VC is deterministic: a retry
     would give the same audio).
     """
@@ -116,7 +124,7 @@ def convert_all(items: list[dict], tts_dir: Path, out_dir: Path, convert, *, gen
             rms = float(np.sqrt(np.mean(np.square(audio)))) if audio.size else 0.0
             if not (audio.size and np.isfinite(audio).all() and rms >= MIN_RMS):
                 raise RuntimeError(f"bad VC output for {it['source_file']} (rms {rms:.4f})")
-            write_wav_atomic(dst, audio, sr)
+            write_wav_atomic(dst, fit_peak(audio), sr)
             made += 1
             if made % 50 == 0:
                 log(f"  {voice}: {k}/{len(items)} done, {(time.perf_counter() - t0) / made:.2f} s/clip")
@@ -206,7 +214,10 @@ class KnnVC:
 
     def convert(self, path: Path) -> np.ndarray:
         query = self.vc.get_features(self.torch.from_numpy(load_audio_16k(path))[None])
-        out = self.vc.match(query, self.matching_set, topk=int(self.cfg["topk"]))
+        # tgt_loudness_db=None: kNN-VC's own -16 LUFS gain has no limiter and clipped most
+        # clips; convert_all scales peaks instead and preprocessing sets -23 LUFS later.
+        out = self.vc.match(query, self.matching_set, topk=int(self.cfg["topk"]),
+                            tgt_loudness_db=None)
         return out.numpy()
 
 

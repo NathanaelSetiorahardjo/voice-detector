@@ -110,3 +110,15 @@ def test_config_matches_tts_voices():
     assert set(cfg["source_voices"]) <= set(tts["voices"])
     assert cfg["target"]["corpus"] == "librispeech-test-clean"
     assert gv.target_voice(1089) == "knnvc_ls1089"
+
+
+def test_loud_output_is_scaled_not_clipped(tmp_path):
+    items = gv.select_items(_tts_rows(3), 1, "salt", VOICES)
+    loud = 4.0 * _tone(None)  # peak 1.2: would clip
+    rows, _ = gv.convert_all(items, tmp_path, tmp_path / "out", lambda p: loud,
+                             generator="knn-vc", voice="v", log=lambda *_: None)
+    audio, _ = sf.read(tmp_path / "out" / rows[0]["file"])
+    assert np.abs(audio).max() <= gv.MAX_PEAK + 1e-4
+    assert np.allclose(audio, loud * gv.MAX_PEAK / np.abs(loud).max(), atol=1e-4)  # same shape
+    quiet = _tone(None)  # peak 0.3: left alone
+    assert np.array_equal(gv.fit_peak(quiet), quiet)
