@@ -198,3 +198,20 @@ def test_config_voices_are_valid_design_attributes():
     for spec in cfg["voices"].values():
         assert set(a.strip() for a in spec["instruct"].split(",")) <= allowed
         assert isinstance(spec["design_seed"], int)
+
+
+def test_near_silent_draw_is_retried(tmp_path):
+    items = [{"source_clip_id": "c0", "text": "lima"}]
+    first = gt.clip_seed(3, "v", "lima")
+    fake = FakeSynth()
+
+    def synth(voice, text, seed):  # first draw: faint noise that is not empty
+        return 0.002 * np.ones(SR // 2) if seed == first else fake(voice, text, seed)
+
+    rows = gt.generate_all(items, ["v"], tmp_path, synth, generator="g", base_seed=3, sr=SR,
+                           log=lambda *_: None)
+    assert len(rows) == 1
+    audio, _ = sf.read(tmp_path / "v" / "c0.wav")
+    assert np.sqrt(np.mean(audio ** 2)) >= gt.MIN_RMS
+    log = [json.loads(x) for x in (tmp_path / gt.RETRY_LOG).read_text("utf-8").splitlines()]
+    assert [(e["attempt"], e["status"]) for e in log] == [(1, "ok")]

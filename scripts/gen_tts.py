@@ -18,7 +18,7 @@ sentence share one fake per voice; source_clip_id is the first such clip by path
 Resumable: existing WAVs are skipped, and each WAV is written to a .part file and renamed, so
 an interrupted run never leaves a half file. Deterministic: each clip is seeded with
 hash(seed, voice, sentence), so order, --limit and resuming do not change any clip (up to GPU
-floating-point non-determinism). An empty draw is retried with logged backup seeds
+floating-point non-determinism). An empty or near-silent draw is retried with logged backup seeds
 (OUT/retries.jsonl). No API key is needed; the model runs locally.
 
 Usage ($VDETECT_DATA = your data folder, outside the repo):
@@ -48,6 +48,9 @@ from vdetect.data.fakes import write_fake_manifest
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "indo_tts_omnivoice.yaml"
 VOICE_DIR = "_voices"
 RETRY_LOG = "retries.jsonl"
+# A draw quieter than this is a failed (near-silent) draw. On the 2026-12-08 full run the
+# 2 silent clips had RMS < 0.004 and every good clip had RMS >= 0.019 (median 0.075).
+MIN_RMS = 0.01
 
 
 # ---------------------------------------------------------------- pure helpers (tested)
@@ -144,9 +147,10 @@ def generate_all(items: list[dict], voices: list[str], out_dir: Path, synth, *, 
     """Make every (voice, sentence) WAV that does not exist yet; return the manifest rows.
 
     synth(voice, text, seed) -> 1-D float audio at `sr`. Existing WAVs are never touched.
-    A draw that comes back empty or non-finite (OmniVoice trims a near-silent draw to nothing)
-    is retried with clip_seed(..., attempt=1, 2, ...). Every retry goes to retries.jsonl; a
-    clip that fails all attempts is logged there as failed, gets no row, and the run goes on.
+    A draw that comes back empty, non-finite or near-silent (RMS < MIN_RMS; OmniVoice sometimes
+    draws silence for a one-word sentence) is retried with clip_seed(..., attempt=1, 2, ...).
+    Every retry goes to retries.jsonl; a clip that fails all attempts is logged there as
+    failed, gets no row, and the run goes on.
     """
     rows = []
     for voice in voices:
@@ -159,7 +163,8 @@ def generate_all(items: list[dict], voices: list[str], out_dir: Path, synth, *, 
                 for attempt in range(max_attempts):
                     seed = clip_seed(base_seed, voice, it["text"], attempt)
                     audio = np.asarray(synth(voice, it["text"], seed), dtype=np.float32).reshape(-1)
-                    ok = audio.size > 0 and bool(np.isfinite(audio).all())
+                    ok = (audio.size > 0 and bool(np.isfinite(audio).all())
+                          and float(np.sqrt(np.mean(np.square(audio)))) >= MIN_RMS)
                     if ok:
                         break
                 entry = {"voice": voice, "source_clip_id": it["source_clip_id"], "text": it["text"],
