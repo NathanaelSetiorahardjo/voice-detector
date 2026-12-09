@@ -1,0 +1,114 @@
+import { useRef, useState } from 'react';
+import { analyzeFile, MAX_UPLOAD_MB } from './api/client';
+import { ApiError, type SampleMeta } from './api/types';
+import { AnalysingScreen } from './components/Analysing';
+import { ErrorScreen, errorKindOf, type ErrorKind } from './components/ErrorScreen';
+import { Home } from './components/Home';
+import { Recording } from './components/Recording';
+import { ResultScreen } from './components/Result';
+import { AppShell } from './components/Shell';
+import { decodePeaks } from './lib/peaks';
+import { fetchSampleBlob, mockSampleDecoded } from './lib/samples';
+import type { ResultView } from './lib/view';
+
+type View =
+  | { name: 'home' }
+  | { name: 'recording' }
+  | { name: 'analysing'; done: boolean }
+  | { name: 'result'; view: ResultView }
+  | { name: 'error'; kind: ErrorKind; detail?: string; pending?: ResultView };
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export function App() {
+  const [screen, setScreen] = useState<View>({ name: 'home' });
+  const abort = useRef<AbortController | null>(null);
+
+  const goHome = () => {
+    abort.current?.abort();
+    abort.current = null;
+    setScreen({ name: 'home' });
+  };
+
+  const fail = (e: unknown) => {
+    const err = e instanceof ApiError ? e : new ApiError('server_error', String(e));
+    setScreen({ name: 'error', kind: errorKindOf(String(err.code)), detail: err.message });
+  };
+
+  /** Upload path: a picked file or a sample clip. The audio only lives in memory. */
+  const analyse = async (get: () => Promise<Blob>, sample?: SampleMeta) => {
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
+    setScreen({ name: 'analysing', done: false });
+    try {
+      const file = await get();
+      if (ac.signal.aborted) return;
+      if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+        setScreen({ name: 'error', kind: 'too_large' });
+        return;
+      }
+      const decoded = sample?.mockOnly ? mockSampleDecoded() : await decodePeaks(file);
+      if (ac.signal.aborted) return;
+      const result = await analyzeFile(file, {
+        signal: ac.signal,
+        durationSec: decoded?.duration,
+        sampleHint: sample?.mockScenario,
+      });
+      if (ac.signal.aborted) return;
+      const view: ResultView = {
+        result,
+        peaks: decoded?.peaks ?? null,
+        duration: decoded?.duration ?? null,
+        sample,
+        mode: 'file',
+      };
+      setScreen({ name: 'analysing', done: true });
+      await sleep(450);
+      if (ac.signal.aborted) return;
+      // The server answers a noisy file with a normal result plus a warning. We show the
+      // "too noisy" screen first; "Analyse anyway" then reveals the result we already have.
+      if (result.warnings.some((w) => w.code === 'too_noisy')) {
+        setScreen({ name: 'error', kind: 'too_noisy', pending: view });
+      } else {
+        setScreen({ name: 'result', view });
+      }
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      fail(e);
+    }
+  };
+
+  return (
+    <AppShell>
+      {screen.name === 'home' && (
+        <Home
+          onFile={(f) => void analyse(async () => f)}
+          onRecord={() => setScreen({ name: 'recording' })}
+          onSample={(s) => void analyse(() => fetchSampleBlob(s), s)}
+        />
+      )}
+      {screen.name === 'recording' && (
+        <Recording
+          onDone={(view) => setScreen({ name: 'result', view })}
+          onError={fail}
+          onCancel={goHome}
+        />
+      )}
+      {screen.name === 'analysing' && <AnalysingScreen done={screen.done} onCancel={goHome} />}
+      {screen.name === 'result' && <ResultScreen view={screen.view} onAgain={goHome} />}
+      {screen.name === 'error' && (
+        <ErrorScreen
+          kind={screen.kind}
+          detail={screen.detail}
+          onBack={goHome}
+          onAnalyseAnyway={
+            screen.pending
+              ? () => setScreen({ name: 'result', view: screen.pending as ResultView })
+              : undefined
+          }
+        />
+      )}
+    </AppShell>
+  );
+}
