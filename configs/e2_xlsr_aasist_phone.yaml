@@ -1,0 +1,31 @@
+# E2-phone: same as E2, plus a random phone channel (G.711, Opus, GSM; AMR-NB held out) on 50% of crops, after RawBoost.
+# Follows Tak et al. (Odyssey 2022) LA recipe: lr 1e-6, Adam (L2 1e-4), constant lr, batch 14,
+# weighted loss (ours: balanced BCE = same 1:8.8 bona fide:spoof ratio), RawBoost algo 5 (LnL+ISD).
+# Differences, see docs/DECISIONS.md 2026-12-03: HF transformers front-end, 1 logit, 4 s windows,
+# per-window input normalisation, early stopping on DEV file-level EER (the reference ran 100 epochs).
+experiment: E2-phone
+model:
+  name: xlsr_aasist
+  ssl: facebook/wav2vec2-xls-r-300m
+  normalize_input: true
+  freeze_feature_encoder: false
+  gradient_checkpointing: false   # true if a 16 GB GPU (T4) runs out of memory
+data:                       # relative to VDETECT_DATA
+  train: asvspoof2019_la/train
+  dev: asvspoof2019_la/dev
+train:
+  epochs: 30
+  batch_size: 14
+  eval_batch_size: 64
+  lr: 1.0e-6
+  weight_decay: 1.0e-4
+  optimizer: adam
+  scheduler: constant
+  amp: auto                 # bf16 on A100/L4, fp16 + loss scaling on T4
+  patience: 5               # early stopping on DEV file-level EER
+  num_workers: auto
+  class_weight: balanced
+  slim_finished: true       # finished runs keep only best.pt (1.3 GB), not 3.8 GB of optimizer state
+augment:
+  rawboost_algo: 5
+  phone_p: 0.5
