@@ -17,8 +17,10 @@ import yaml
 
 from vdetect.data.channel import PhoneAugment
 from vdetect.data.dataset import EvalWindows, TrainCrops
+from vdetect.data.rawboost import Chain, RawBoost
 from vdetect.train import build_model, fit, gpu_type
 
+OPTIONAL_TRAIN_KEYS = ("optimizer", "scheduler", "amp", "eval_batch_size", "slim_finished")
 BASE = Path(__file__).resolve().parents[1] / "configs" / "base.yaml"
 
 
@@ -42,10 +44,15 @@ def main(argv=None) -> int:
         return 1
     cfg = load_config(args.config)
     root, d, t = Path(args.data_root), cfg["data"], cfg["train"]
-    aug = None
-    if cfg.get("augment", {}).get("phone_p", 0) > 0:
-        aug = PhoneAugment(p=cfg["augment"]["phone_p"], seed=args.seed)
-        print("phone augmentation codecs:", aug.codecs)
+    a = cfg.get("augment", {})
+    rawboost = phone = None
+    if a.get("rawboost_algo"):  # RawBoost first (it models the recording), then the phone line
+        rawboost = RawBoost(algo=int(a["rawboost_algo"]), seed=args.seed)
+        print("RawBoost algo", rawboost.algo)
+    if a.get("phone_p", 0) > 0:
+        phone = PhoneAugment(p=a["phone_p"], seed=args.seed)
+        print("phone augmentation codecs:", phone.codecs)
+    aug = Chain(rawboost, phone) if rawboost and phone else (rawboost or phone)
     train_ds = TrainCrops(root / d["train"] / "manifest.csv", window_sec=cfg["window_sec"],
                           augment=aug, seed=args.seed)
     dev_ds = EvalWindows(root / d["dev"] / "manifest.csv", window_sec=cfg["window_sec"],
@@ -56,7 +63,8 @@ def main(argv=None) -> int:
                 epochs=args.epochs or t["epochs"], batch_size=t["batch_size"], lr=t["lr"],
                 weight_decay=t["weight_decay"], patience=t["patience"],
                 num_workers=t["num_workers"], class_weight=t["class_weight"], seed=args.seed,
-                resume=args.resume, config={**cfg, "seed": args.seed})
+                resume=args.resume, config={**cfg, "seed": args.seed},
+                **{k: t[k] for k in OPTIONAL_TRAIN_KEYS if k in t})
     print(f"done: best dev EER {100 * state['best_eer']:.2f}% at epoch {state['best_epoch']}")
     return 0
 

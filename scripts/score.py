@@ -27,7 +27,7 @@ def main(argv=None) -> int:
     ap.add_argument("manifest", type=Path)
     ap.add_argument("out_csv", type=Path)
     ap.add_argument("--phone", choices=[c.codec for c in test_channels()])
-    ap.add_argument("--batch-size", type=int, default=64)
+    ap.add_argument("--batch-size", type=int, help="default: the config's eval batch size, else 64")
     ap.add_argument("--num-workers", default="auto", help='"auto" (CPUs - 1, max 10) or a number')
     args = ap.parse_args(argv)
     if args.phone and args.phone not in available_codecs():
@@ -37,7 +37,7 @@ def main(argv=None) -> int:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
     cfg = ck["config"]
-    model = build_model(cfg["model"]).to(device)
+    model = build_model(cfg["model"], for_checkpoint=True).to(device)
     model.load_state_dict(ck["model"])
     transform = None
     if args.phone:
@@ -45,7 +45,9 @@ def main(argv=None) -> int:
         transform = lambda a: apply_channel(a, ch)  # noqa: E731
     ds = EvalWindows(args.manifest, window_sec=cfg["window_sec"], hop_sec=cfg["hop_sec"],
                      transform=transform)
-    ws, wl, fi = score_windows(model, ds, args.batch_size, args.num_workers, device)
+    t = cfg.get("train", {})
+    bs = args.batch_size or t.get("eval_batch_size") or 64
+    ws, wl, fi = score_windows(model, ds, bs, args.num_workers, device, amp=t.get("amp", "fp16"))
     fs, fl = file_scores(ws, wl, fi)
     df = ds.df.assign(score=fs)
     args.out_csv.parent.mkdir(parents=True, exist_ok=True)

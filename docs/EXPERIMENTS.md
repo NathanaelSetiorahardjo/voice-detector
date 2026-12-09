@@ -11,13 +11,16 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 | E1a | configs/e1_logspec_cnn.yaml | T1 | | | | | | | | |
 | E1a-phone | configs/e1_logspec_cnn_phone.yaml | T1 + phone aug | | | | | | | | |
 | E1b | configs/e1_aasist.yaml | T1 | | | | | | | | |
-| E2 | configs/e2_xlsr_aasist.yaml | T1 | | | | | | | | |
+| E2 | configs/e2_xlsr_aasist.yaml | T1 + RawBoost | | | | | | | | |
+| E2-phone | configs/e2_xlsr_aasist_phone.yaml | T1 + RawBoost + phone aug | | | | | | | | |
 
 ## Phone channel (EER %, file level; AMR-NB never seen in training)
 | ID | Test set | Clean | Opus 12k | AMR-NB 12.2k | mu-law | Seeds | Commit | GPU |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | E1a | ITW | | | | | | | |
 | E1a-phone | ITW | | | | | | | |
+| E2 | ITW | | | | | | | |
+| E2-phone | ITW | | | | | | | |
 
 ## Latency
 | Date | GPU | Whisper | Backend | Encoder ms/window | Full decode ms/window | Fits 2 s? |
@@ -45,7 +48,7 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
   (avg_logprob -0.35 to -0.44).
 - Result: only base fits the 2 s deadline on this CPU (0.7-0.8 s). small/faster misses by ~0.1 s
   (2.10 s); small/openai's encoder alone (2.16 s) is already over budget. medium is 3.6-6.7x over.
-  These timings are Whisper only; XLS-R + AASIST has to fit in the same 2 s and was not measured.
+  These timings are Whisper only; XLS-R + AASIST has to fit in the same 2 s (see "Acoustic model latency").
 
 ### 2026-10-20 dev laptop: faster-whisper small, cpu_threads=8
 - Same machine, clip and settings as above (faster-whisper already runs with beam_size=1,
@@ -94,3 +97,16 @@ Then:
 3. Add the rows to the Latency table above (Date, GPU = `none (CPU, <your laptop>)`), plus a short
    section with your CPU, cores/threads, RAM, OS, power state and the package versions
    (`.venv/Scripts/python -m pip show torch openai-whisper faster-whisper ctranslate2`).
+
+## Acoustic model latency (E2: XLS-R 300M + AASIST, one 4 s window, batch 1)
+| Date | Machine | Precision | Median ms/window | Fits 2 s alone? | Left for Whisper |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-03 | cloud CPU, 4 vCPU Intel Xeon 2.1 GHz | fp32 | 507 | yes | ~1.5 s |
+| 2026-12-03 | cloud CPU, 4 vCPU Intel Xeon 2.1 GHz | int8 dynamic (Linear) | 324 | yes | ~1.7 s |
+
+- `python scripts/bench_acoustic_latency.py [--int8]` (commit of patch 0007), torch 2.15.0, Python 3.13,
+  8 runs after 2 warm-ups, random weights with the real XLS-R 300M architecture (timing does not depend
+  on the weights). int8 accuracy is unmeasured: never report E2 numbers for int8 without re-scoring.
+- Combined with the 2026-10-20 dev-laptop Whisper numbers (different machine, so only indicative):
+  Whisper small (~2 s) + E2 does NOT fit on a laptop-class CPU; Whisper base (~0.8 s) + E2 (~0.5 s) would.
+  Still to measure: dev laptop, the demo machine, Colab GPU (notebook 03 saves `results/latency_e2_*.txt`).

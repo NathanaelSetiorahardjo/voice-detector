@@ -7,14 +7,17 @@ Catches notebook errors before someone spends GPU compute units on them. It buil
     layouts, filled with a few dozen seconds of synthetic voiced audio; no real data is used)
   - a fake `google.colab` package (drive.mount / flush_and_unmount / runtime.unassign are no-ops)
   - a clone of this repo (working tree included, so uncommitted changes are tested)
-then executes colab_setup.ipynb, 01_data_prep.ipynb and 02_first_experiments.ipynb in a real Jupyter
-kernel, with "/content" pointing at the work dir. 02 runs twice: 2 epochs, then 3 epochs, so the
-second run exercises every resume/skip path (feature shards, --resume, finished scores).
+then executes colab_setup.ipynb, 01_data_prep.ipynb, 02_first_experiments.ipynb and 03_xlsr_aasist.ipynb
+in a real Jupyter kernel, with "/content" pointing at the work dir. 02 runs twice: 2 epochs, then 3
+epochs, so the second run exercises every resume/skip path (feature shards, --resume, finished scores).
+03 runs twice with the same epochs: the second run must skip finished (slimmed) runs and scores.
 
 What it changes in the notebooks while running (and only then): pip/apt lines are skipped (use a
 venv that already has requirements.txt + nbclient + ipykernel), the GPU check is bypassed on a CPU
 machine, the expected raw zip byte counts are set to the fake zips' sizes, and Whisper is replaced by
-a tiny RANDOM Whisper (no 460 MB download; features are meaningless, the code path is the same).
+a tiny RANDOM Whisper (no 460 MB download; features are meaningless, the code path is the same);
+in 03 the XLS-R front-end is likewise a tiny random wav2vec2 (the latency cell still builds the full
+300M architecture, random weights, on the CPU).
 Every substitution must match exactly, so a notebook edit that breaks this script fails loudly.
 
 What it cannot check: real Colab images (preinstalled package versions, the apt ffmpeg's AMR-NB
@@ -144,6 +147,24 @@ if os.environ.get("VDETECT_DRY_RUN_RANDOM_WHISPER"):
         return m.to(device or "cpu")
 
     whisper.load_model = _random_whisper
+
+# Same for the XLS-R front-end of E2: a tiny RANDOM wav2vec2 instead of the 1.2 GB download.
+if os.environ.get("VDETECT_DRY_RUN_RANDOM_XLSR"):
+    import transformers
+    _TINY = dict(hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64,
+                 conv_dim=[32] * 7, do_stable_layer_norm=True, feat_extract_norm="layer",
+                 conv_bias=True)
+
+    def _tiny_config(cls, name, *a, **k):
+        print(f"[dry-run] tiny random wav2vec2 config instead of {name!r}")
+        return transformers.Wav2Vec2Config(**_TINY)
+
+    def _tiny_model(cls, name, *a, config=None, **k):
+        print(f"[dry-run] tiny random wav2vec2 instead of {name!r}")
+        return transformers.Wav2Vec2Model(config or transformers.Wav2Vec2Config(**_TINY))
+
+    transformers.Wav2Vec2Config.from_pretrained = classmethod(_tiny_config)
+    transformers.Wav2Vec2Model.from_pretrained = classmethod(_tiny_model)
 ''',
 }
 
@@ -252,10 +273,18 @@ def main(argv=None) -> int:
          "02_first_experiments_run1"),
         (nbs / "02_first_experiments.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 3")],
          "02_first_experiments_run2_resume"),
+        (nbs / "03_xlsr_aasist.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 2"),
+                                              ("BENCH_RUNS = 20", "BENCH_RUNS = 2")],
+         "03_xlsr_aasist_run1"),
+        (nbs / "03_xlsr_aasist.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 2"),
+                                              ("BENCH_RUNS = 20", "BENCH_RUNS = 2")],
+         "03_xlsr_aasist_run2_rerun"),
     ]
     ok = True
     for path, subs, tag in steps:
         print(f"running {tag} ...", flush=True)
+        if path.name.startswith("03_"):  # set before the kernel starts: its sitecustomize reads it
+            os.environ["VDETECT_DRY_RUN_RANDOM_XLSR"] = "1"
         try:
             sec = run_notebook(path, content, subs, out_dir, tag)
             print(f"  ok ({sec:.0f} s)", flush=True)
@@ -301,6 +330,25 @@ def check_outputs(drive_root: Path, out_dir: Path) -> bool:
     for want in ("resumed from", "already scored", "already done", "runtime.unassign()"):
         if want not in text:
             problems.append(f"second 02 run never printed {want!r}")
+    import torch
+    for name in ("E2", "E2-phone"):
+        d = drive_root / "checkpoints" / name / "seed0"
+        lines = (d / "metrics.jsonl").read_text().splitlines()
+        if [json.loads(x)["epoch"] for x in lines] != [0, 1]:
+            problems.append(f"{name}: expected epochs [0, 1] logged once each, got {len(lines)} lines")
+        if not torch.load(d / "last.pt", weights_only=False).get("finished"):
+            problems.append(f"{name}: last.pt not slimmed after the run finished")
+    e2 = sorted((drive_root / "results").glob("E2*_itw_*.json"))
+    if len(e2) < 6:
+        problems.append(f"only {len(e2)} E2 score files: {[p.name for p in e2]}")
+    if not list((drive_root / "results").glob("latency_e2_*.txt")):
+        problems.append("E2 latency result missing")
+    run2 = nbformat.read(out_dir / "03_xlsr_aasist_run2_rerun.ipynb", as_version=4)
+    text = "\n".join(o.get("text", "") for c in run2.cells if c.cell_type == "code"
+                     for o in c.get("outputs", []))
+    for want in ("already finished", "already scored", "already measured", "runtime.unassign()"):
+        if want not in text:
+            problems.append(f"second 03 run never printed {want!r}")
     for p in problems:
         print("  PROBLEM:", p)
     return not problems

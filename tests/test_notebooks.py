@@ -18,7 +18,7 @@ def code(path):
 
 def test_notebooks_found():
     assert {p.name for p in NOTEBOOKS} >= {"colab_setup.ipynb", "01_data_prep.ipynb",
-                                         "02_first_experiments.ipynb"}
+                                         "02_first_experiments.ipynb", "03_xlsr_aasist.ipynb"}
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
@@ -36,10 +36,11 @@ def test_vdetect_importable_after_editable_install(path):
         assert 'sys.path.insert(0, f"{REPO_DIR}/src")' in src
 
 
-def test_02_scripts_stop_on_failure():
+@pytest.mark.parametrize("name", ["02_first_experiments.ipynb", "03_xlsr_aasist.ipynb"])
+def test_scripts_stop_on_failure(name):
     """`!python script.py` ignores a non-zero exit, so a failed step let later cells run on
     missing files. 02 runs every script through run(), which raises."""
-    src = code(NB / "02_first_experiments.ipynb")
+    src = code(NB / name)
     assert "!python" not in src
     assert "runtime.unassign()" in src and "flush_and_unmount()" in src
 
@@ -50,3 +51,23 @@ def test_colab_dry_run():
     script = Path(__file__).resolve().parents[1] / "scripts" / "colab_dry_run.py"
     r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-4000:]
+
+
+def test_no_model_half():
+    """model.half() broke Whisper's LayerNorm on GPU; mixed precision must come from autocast.
+    Flags `<model-ish>.half()` calls (not tensors like `mel.half()`) in code, not in comments."""
+    import ast
+    root = NB.parent
+    bad = []
+    files = [*NB.glob("*.ipynb"), *(root / "src").rglob("*.py"), *(root / "scripts").glob("*.py")]
+    for p in files:
+        text = code(p) if p.suffix == ".ipynb" else p.read_text(encoding="utf-8")
+        text = "\n".join(l[:len(l) - len(l.lstrip())] + "pass" if l.lstrip().startswith(("!", "%"))
+                          else l for l in text.splitlines())
+        for node in ast.walk(ast.parse(text)):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "half"):
+                target = ast.unparse(node.func.value)
+                if "model" in target or target in ("self", "m", "net") or target.startswith("self."):
+                    bad.append(f"{p.name}: {target}.half()")
+    assert not bad, bad

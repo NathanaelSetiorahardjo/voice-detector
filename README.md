@@ -13,7 +13,7 @@ We have no team GPU; training runs on Google Colab.
 2. List the preprocessed splits you need in `SPLITS` (Data cell) to extract them to /content.
 3. Training: `notebooks/02_first_experiments.ipynb` is self-contained (Drive shortcut, A100 runtime,
    run all; it resumes after a disconnect and disconnects the runtime when done).
-   Before a long GPU session, `python scripts/colab_dry_run.py` runs all three notebooks locally on tiny
+   Before a long GPU session, `python scripts/colab_dry_run.py` runs all the notebooks locally on tiny
    fake data (see its docstring).
 
 Colab rules (full list in CLAUDE.md, "Compute: Colab"): checkpoint to Drive every epoch and use `--resume`;
@@ -62,6 +62,16 @@ Everything resumes from Drive. CLI equivalents:
 python scripts/train.py configs/e1_logspec_cnn.yaml --seed 0 --out CKPT/E1a/seed0 [--resume]
 python scripts/score.py CKPT/E1a/seed0/best.pt $VDETECT_DATA/itw/test/manifest.csv results/E1a_s0_itw.csv [--phone amr_nb]
 python scripts/probe_whisper.py --train FEAT/asvspoof2019_la/train --eval dev=FEAT/asvspoof2019_la/dev itw=FEAT/itw/test
+```
+
+## E2: XLS-R 300M + AASIST (Colab, L4 or A100)
+`notebooks/03_xlsr_aasist.ipynb`: GPU latency check, then E2 (RawBoost) and E2-phone (RawBoost + phone
+channel) seed 0, fine-tuned end to end from `facebook/wav2vec2-xls-r-300m`, scored on ITW clean and
+through 3 phone channels. A finished run keeps only `best.pt` (1.3 GB) on Drive. CLI equivalents:
+```bash
+python scripts/train.py configs/e2_xlsr_aasist.yaml --seed 0 --out CKPT/E2/seed0 [--resume]
+python scripts/score.py CKPT/E2/seed0/best.pt $VDETECT_DATA/itw/test/manifest.csv results/E2_s0_itw.csv [--phone amr_nb]
+python scripts/bench_acoustic_latency.py [--device cpu] [--int8]   # ms per 4 s window vs the 2 s deadline
 ```
 
 ## First task: is real time feasible on the target GPU?
