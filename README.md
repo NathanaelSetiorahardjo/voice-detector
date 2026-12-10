@@ -51,6 +51,17 @@ ASVspoof 2019 LA and In-the-Wild are downloaded and preprocessed on Colab by
 `notebooks/01_data_prep.ipynb` into the shared Drive folder `voice-detector-data`
 (`raw/` zips, `processed/<dataset>/<split>/`). `src/vdetect/data/meta.py` builds the `--meta` CSVs.
 
+## EDA (Colab, CPU runtime, ~5-15 min)
+`notebooks/00_eda.ipynb`: class balance, durations, duration as a shortcut, ASVspoof attack systems,
+speakers, files dropped by preprocessing, content-free audio stats and raw loudness / VAD trim, for every
+processed set (plus Gavinn's Indonesian sets if their Drive folder is shortcut into My Drive). Writes
+presentation-ready figures and `summary.csv/.md` to `voice-detector-data/results/eda/`. Reads metadata;
+decodes audio only for a fixed sample (`--sample` per set and class). CLI equivalent:
+```bash
+python scripts/eda.py --processed DRIVE/processed --raw DRIVE/raw --shortcut-cache DRIVE/features/shortcut \
+    --out DRIVE/results/eda [--sample 300 --seed 0]
+```
+
 ## Whisper features (E3/E4)
 Precomputed once per split with frozen Whisper, saved to Drive as resumable shards:
 ```bash
