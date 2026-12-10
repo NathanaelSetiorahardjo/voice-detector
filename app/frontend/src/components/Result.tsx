@@ -1,30 +1,41 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ApiWarning, WindowScore } from '../api/types';
-import { bandOfWindow, resolveBand, type BandKey } from '../lib/band';
+import { resolveBand, type BandKey } from '../lib/band';
 import { categoriesOf, findScamHits, segmentTranscript, type ScamCategory, type ScamHit } from '../lib/scam';
 import type { ResultView } from '../lib/view';
 import { useLang, useLangName, useT } from '../i18n';
-import { BandChip, ScoreScale } from './ScoreScale';
+import { Ring, ScoreScale, confidenceText } from './ScoreScale';
 import { IconInfo } from './icons';
-import { DummyBanner, Screen } from './Shell';
+import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
+import { WindowRows } from './WindowRows';
 import { Waveform } from './Waveform';
 
 function ScoreGauge({ score, band }: { score: number; band: BandKey }) {
   const t = useT();
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setShown(score), 150);
+    return () => clearTimeout(id);
+  }, [score]);
   return (
-    <section className={`card gauge gauge--${band}`} aria-labelledby="gauge-h">
-      <h2 id="gauge-h" className="card__title">
+    <section className="gauge" aria-labelledby="gauge-h">
+      <h2 id="gauge-h" className="visually-hidden">
         {t('resScoreLabel')}
       </h2>
-      <p className="gauge__num" role="img" aria-label={t('scaleAria', { score, band: t(`band_${band}` as const) })}>
-        <span className="gauge__big">{score}</span>
-        <span className="gauge__of">/100</span>
-      </p>
-      <BandChip band={band} />
-      <p className="gauge__desc">{t(`bandDesc_${band}` as const)}</p>
+      <div className="ringbox pop">
+        <Ring
+          score={shown}
+          band={band}
+          label={t('ringOf')}
+          ariaLabel={t('scaleAria', { score, band: t(`band_${band}` as const) })}
+        />
+        <p className="verdict">{t(`verdict_${band}` as const)}</p>
+        <p className="conf">{confidenceText(score, band, t)}</p>
+        <span className="pill">{t('estimate')}</span>
+      </div>
       <ScoreScale score={score} />
-      <p className="estimate">{t('estimate')}</p>
-      {band === 'real' && <p className="note note--caution">{t('cautionReal')}</p>}
+      <p className="ft ft--c">{t(`bandDesc_${band}` as const)}</p>
+      {band === 'real' && <p className="banner banner--dummy">{t('cautionReal')}</p>}
     </section>
   );
 }
@@ -49,7 +60,7 @@ function Warnings({ warnings }: { warnings: ApiWarning[] }) {
   return (
     <ul className="warnings">
       {warnings.map((w) => (
-        <li key={w.code} className="note note--warn">
+        <li key={w.code} className="banner banner--dummy">
           <IconInfo />
           <span>{text(w)}</span>
         </li>
@@ -63,46 +74,12 @@ function WindowScores({ windows }: { windows: WindowScore[] }) {
   const [all, setAll] = useState(false);
   const LIMIT = 6;
   const shown = all ? windows : windows.slice(0, LIMIT);
-  const word = (b: BandKey) => t(b === 'real' ? 'winLow' : b === 'unclear' ? 'winMid' : 'winHigh');
   return (
-    <section className="card" aria-labelledby="win-h">
-      <h2 id="win-h" className="card__title">
+    <section aria-labelledby="win-h">
+      <h2 id="win-h" className="hd">
         {t('winTitle')}
       </h2>
-      <table className="wtable">
-        <caption className="visually-hidden">{t('winTitle')}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('winTime')}</th>
-            <th scope="col">{t('winScore')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((w) => {
-            const b = bandOfWindow(w.score);
-            return (
-              <tr key={w.start}>
-                <th scope="row">
-                  {w.start.toFixed(1)}–{w.end.toFixed(1)} s
-                </th>
-                <td>
-                  {w.score === null || b === null ? (
-                    <span className="muted">{t('winNoSpeech')}</span>
-                  ) : (
-                    <>
-                      <span className="wscore">{Math.round(w.score * 100)}</span>
-                      <span className={`wtag wtag--${b}`}>{word(b)}</span>
-                      <span className="wbar" aria-hidden="true">
-                        <span className={`wbar__fill wbar__fill--${b}`} style={{ width: `${Math.round(w.score * 100)}%` }} />
-                      </span>
-                    </>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <WindowRows windows={shown} />
       {windows.length > LIMIT && (
         <button type="button" className="link" onClick={() => setAll((v) => !v)} aria-expanded={all}>
           {all ? t('winShowLess') : t('winShowAll', { n: windows.length })}
@@ -118,43 +95,65 @@ function ScamFlags({ hits }: { hits: ScamHit[] }) {
   const cats = categoriesOf(hits);
   const phrasesOf = (c: ScamCategory) => [...new Set(hits.filter((h) => h.category === c).map((h) => h.phrase))];
   return (
-    <section className="card card--plain" aria-labelledby="scam-h">
-      <h2 id="scam-h" className="card__title">
+    <section aria-labelledby="scam-h">
+      <h2 id="scam-h" className="hd">
         {t('scamTitle')}
       </h2>
-      <p className="muted small">{t('scamNote')}</p>
-      {cats.length === 0 ? (
-        <>
-          <p>{t('scamNone')}</p>
-          <p className="muted small">{t('scamNoneCaution')}</p>
-        </>
-      ) : (
-        <ul className="flags">
-          {cats.map((c) => (
-            <li key={c}>
-              <strong>{t(`scamCat_${c}` as const)}</strong>
-              <span className="flags__phrases">{phrasesOf(c).map((p) => `“${p}”`).join(', ')}</span>
+      <ul className="grp list">
+        {cats.length === 0 ? (
+          <li className="row row--static">
+            <span className="ic" style={{ background: 'var(--grey)' }} aria-hidden="true">
+              ✓
+            </span>
+            <span className="row__tx">
+              {t('scamNone')}
+              <small>{t('scamNoneCaution')}</small>
+            </span>
+          </li>
+        ) : (
+          cats.map((c) => (
+            <li key={c} className="row row--static">
+              <span className="ic" style={{ background: 'var(--orange)' }} aria-hidden="true">
+                !
+              </span>
+              <span className="row__tx">
+                {t(`scamCat_${c}` as const)}
+                <small>{phrasesOf(c).map((p) => `“${p}”`).join(', ')}</small>
+              </span>
             </li>
-          ))}
-        </ul>
-      )}
+          ))
+        )}
+      </ul>
+      <p className="ft">{t('scamNote')}</p>
     </section>
   );
 }
 
-function AdvicePanel() {
+const ADVICE = [
+  ['advice1', '☎'],
+  ['advice2', '#'],
+  ['advice3', '¤'],
+  ['advice4', '?'],
+  ['advice5', '♡'],
+] as const;
+
+function AdvicePanel({ band }: { band: BandKey }) {
   const t = useT();
+  const tint = band === 'synthetic' ? 'var(--red)' : band === 'unclear' ? 'var(--orange)' : 'var(--green)';
   return (
-    <section className="card card--advice" aria-labelledby="advice-h">
-      <h2 id="advice-h" className="card__title">
+    <section aria-labelledby="advice-h">
+      <h2 id="advice-h" className="hd">
         {t('adviceTitle')}
       </h2>
-      <ol className="advice">
-        <li>{t('advice1')}</li>
-        <li>{t('advice2')}</li>
-        <li>{t('advice3')}</li>
-        <li>{t('advice4')}</li>
-        <li>{t('advice5')}</li>
+      <ol className="grp list">
+        {ADVICE.map(([k, icon]) => (
+          <li key={k} className="row row--static">
+            <span className="ic" style={{ background: tint }} aria-hidden="true">
+              {icon}
+            </span>
+            <span className="row__tx">{t(k)}</span>
+          </li>
+        ))}
       </ol>
     </section>
   );
@@ -172,55 +171,67 @@ export function ResultScreen({ view, onAgain }: { view: ResultView; onAgain: () 
   const warnings = result.warnings.filter((w) => w.code !== 'dummy_scorer');
   const mismatch = sample && sample.language !== result.language;
 
+  useGlowBand(band);
+
   return (
-    <Screen title={t('resTitle')} className="result">
+    <Screen title={t('resTitle')} hideTitle className="result">
       <DummyBanner show={dummy} />
-      <ScoreGauge score={result.score_0_100} band={band} />
-      <Warnings warnings={warnings} />
-      <Waveform peaks={view.peaks} duration={view.duration} windows={result.windows} />
-      <WindowScores windows={result.windows} />
-      <ScamFlags hits={hits} />
-      <AdvicePanel />
+      <div className="res">
+        <div className="col col--sticky">
+          <ScoreGauge score={result.score_0_100} band={band} />
+          <Warnings warnings={warnings} />
+        </div>
+        <div className="col">
+          <Waveform peaks={view.peaks} duration={view.duration} windows={result.windows} />
+          <WindowScores windows={result.windows} />
 
-      <section className="card" aria-labelledby="trans-h">
-        <h2 id="trans-h" className="card__title">
-          {t('transTitle')}
-        </h2>
-        {result.transcript ? (
-          <p className="transcript">
-            {segments.map((s, i) =>
-              s.hit ? (
-                <mark key={i} className="mark">
-                  {s.text}
-                </mark>
+          <section aria-labelledby="trans-h">
+            <h2 id="trans-h" className="hd">
+              {t('transTitle')}
+            </h2>
+            <div className="grp pad">
+              {result.transcript ? (
+                <p className="transcript">
+                  {segments.map((s, i) =>
+                    s.hit ? (
+                      <mark key={i} className="mark">
+                        {s.text}
+                      </mark>
+                    ) : (
+                      <span key={i}>{s.text}</span>
+                    ),
+                  )}
+                </p>
               ) : (
-                <span key={i}>{s.text}</span>
-              ),
+                <p className="muted">{t('transEmpty')}</p>
+              )}
+            </div>
+            <p className="ft">{t('transLang', { lang: langName(result.language) })}</p>
+            {mismatch && (
+              <p className="banner banner--dummy">
+                {t('sampleLangMismatch', { lang: langName(sample.language), serverLang: langName(result.language) })}
+              </p>
             )}
-          </p>
-        ) : (
-          <p className="muted">{t('transEmpty')}</p>
-        )}
-        <p className="muted small">{t('transLang', { lang: langName(result.language) })}</p>
-        {mismatch && (
-          <p className="note note--warn">
-            {t('sampleLangMismatch', { lang: langName(sample.language), serverLang: langName(result.language) })}
-          </p>
-        )}
-      </section>
+          </section>
 
-      {sample && (
-        <p className="note">
-          {sample.kind === 'real' ? t('sampleKnownReal') : t('sampleKnownFake')}{' '}
-          {t('sampleSource', { source: sample.source, licence: sample.licence })}
-          <span className="visually-hidden"> ({sample.title[lang]})</span>
-        </p>
-      )}
+          <ScamFlags hits={hits} />
+          <AdvicePanel band={band} />
 
-      <p className="muted small">{t('resMeta', { ms: result.latency_ms })}</p>
-      <button type="button" className="btn btn--primary" onClick={onAgain}>
-        {t('again')}
-      </button>
+          {sample && (
+            <p className="ft">
+              {sample.kind === 'real' ? t('sampleKnownReal') : t('sampleKnownFake')}{' '}
+              {t('sampleSource', { source: sample.source, licence: sample.licence })}
+              <span className="visually-hidden"> ({sample.title[lang]})</span>
+            </p>
+          )}
+          <p className="ft">{t('resMeta', { ms: result.latency_ms })}</p>
+        </div>
+      </div>
+      <BottomBar>
+        <button type="button" className="btn btn--pri" onClick={onAgain}>
+          {t('again')}
+        </button>
+      </BottomBar>
     </Screen>
   );
 }

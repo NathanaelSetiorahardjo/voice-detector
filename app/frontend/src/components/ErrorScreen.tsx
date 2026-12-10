@@ -1,7 +1,6 @@
 import { MAX_UPLOAD_MB } from '../api/client';
 import { useT } from '../i18n';
-import { IconAlert } from './icons';
-import { Screen } from './Shell';
+import { BottomBar, Screen } from './Shell';
 
 export type ErrorKind =
   | 'too_short'
@@ -41,6 +40,19 @@ interface Props {
   onBack: () => void;
 }
 
+// A large symbol per error, like an iOS empty state. Decorative: the title carries the meaning.
+const SYMBOL: Record<ErrorKind, string> = {
+  too_short: '⏱',
+  too_noisy: '〰',
+  no_speech: '🔇',
+  too_large: '⇪',
+  unsupported_audio: '♫',
+  mic_denied: '🎙',
+  mic_unavailable: '🎙',
+  network: '⚡',
+  generic: '!',
+};
+
 export function ErrorScreen({ kind, detail, onAnalyseAnyway, onBack }: Props) {
   const t = useT();
   const copy = ((): { title: string; body: string } => {
@@ -68,21 +80,23 @@ export function ErrorScreen({ kind, detail, onAnalyseAnyway, onBack }: Props) {
 
   return (
     <Screen title={copy.title} className="error">
-      <div className="card card--error" role="alert">
-        <p className="error__icon" aria-hidden="true">
-          <IconAlert />
-        </p>
-        <p>{copy.body}</p>
-        {kind === 'generic' && detail && <p className="muted small">{t('errDetail', { message: detail })}</p>}
+      <span className="err__sym" aria-hidden="true">
+        {SYMBOL[kind]}
+      </span>
+      <div className="err" role="alert">
+        <p className="lead">{copy.body}</p>
+        {kind === 'generic' && detail && <p className="ft ft--c">{t('errDetail', { message: detail })}</p>}
       </div>
-      {onAnalyseAnyway && (
-        <button type="button" className="btn btn--primary" onClick={onAnalyseAnyway}>
-          {t('analyseAnyway')}
+      <BottomBar>
+        {onAnalyseAnyway && (
+          <button type="button" className="btn" onClick={onBack}>
+            {t('back')}
+          </button>
+        )}
+        <button type="button" className="btn btn--pri" onClick={onAnalyseAnyway ?? onBack}>
+          {onAnalyseAnyway ? t('analyseAnyway') : t('tryAgain')}
         </button>
-      )}
-      <button type="button" className={onAnalyseAnyway ? 'btn btn--secondary' : 'btn btn--primary'} onClick={onBack}>
-        {kind === 'too_noisy' ? t('back') : t('tryAgain')}
-      </button>
+      </BottomBar>
     </Screen>
   );
 }

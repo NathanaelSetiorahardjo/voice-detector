@@ -7,13 +7,15 @@ import {
   type StreamWindowMessage,
   type WindowScore,
 } from '../api/types';
-import { resolveBand } from '../lib/band';
+import { resolveBand, type BandKey } from '../lib/band';
 import { PEAK_SEC } from '../lib/peaks';
 import type { ResultView } from '../lib/view';
 import { useT } from '../i18n';
 import { AnalysingScreen } from './Analysing';
-import { DummyBanner, Screen } from './Shell';
-import { BandChip, ScoreScale } from './ScoreScale';
+import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
+import { Ring } from './ScoreScale';
+import { LiveWave } from './LiveWave';
+import { WindowRows } from './WindowRows';
 
 interface Props {
   onDone: (view: ResultView) => void;
@@ -158,60 +160,71 @@ export function Recording({ onDone, onError, onCancel }: Props) {
   const score = last?.score_0_100 ?? null;
   const band = resolveBand(last?.band, score);
   const warningCodes = new Set(last?.warnings.map((w) => w.code));
-  const meter = Math.min(1, level * 3);
+  const windows = data.current.windows;
 
   return (
-    <Screen title={t('recTitle')} className="recording">
-      <DummyBanner show={warningCodes.has('dummy_scorer')} />
-      {simulated && <p className="note">{t('recMockMic')}</p>}
+      <Screen title={t('recTitle')} hideTitle className="recording">
+        <GlowBand band={band} />
+        <DummyBanner show={warningCodes.has('dummy_scorer')} />
+        {simulated && <p className="banner banner--dummy">{t('recMockMic')}</p>}
 
-      <div className="card meter">
-        <p className="meter__label">{t('recMeterLabel')}</p>
-        {score === null ? (
-          <p className="meter__wait">{phase === 'starting' ? t('recStarting') : t('recListening')}</p>
-        ) : (
-          <>
-            <p className="meter__score">
-              <span className="gauge__big">{score}</span>
-              <span className="gauge__of">/100</span>
-            </p>
-            {band && <BandChip band={band} />}
-          </>
-        )}
-        <ScoreScale score={score} />
-        <p className="estimate">{t('estimate')}</p>
-        {/* Announces only when the band changes, not every 2 s. */}
-        <p className="visually-hidden" aria-live="polite">
-          {band ? t(`band_${band}` as const) : ''}
-        </p>
-      </div>
-
-      <div className="rec-row">
-        <p className="rec-time" aria-label={t('recElapsed', { time: fmt(elapsed) })}>
-          <span className="rec-dot" aria-hidden="true" />
+        <div className="live">
+          <span className="dot" aria-hidden="true" />
+          <span>{phase === 'starting' ? t('recStarting') : t('recLive')}</span>
+        </div>
+        <p className="clock" aria-label={t('recElapsed', { time: fmt(elapsed) })}>
           {fmt(elapsed)}
         </p>
-        <div className="level" role="img" aria-label={t('recLevel')}>
-          <span style={{ transform: `scaleX(${meter})` }} />
+        <LiveWave peaks={data.current.peaks} />
+        <span className="visually-hidden" role="img" aria-label={t('recLevel')}>
+          {Math.round(Math.min(1, level * 3) * 100)}%
+        </span>
+
+        {last?.transcript && (
+          <div className="grp cap">
+            <span className="cap__lbl">
+              <span className="dot" aria-hidden="true" />
+              {t('recTranscript')}
+            </span>
+            <p className="cap__now">{last.transcript.slice(-160)}</p>
+          </div>
+        )}
+
+        <div className="ringbox">
+          <Ring small score={score} band={band} label={score === null ? t('ringWaiting') : t('ringRecent')} />
+          <p className="conf">{band ? t(`verdict_${band}` as const) : t('recListening')}</p>
+          <span className="pill">{t('estimate')}</span>
+          {/* Announces only when the band changes, not every 2 s. */}
+          <p className="visually-hidden" aria-live="polite">
+            {band ? t(`band_${band}` as const) : ''}
+          </p>
         </div>
-      </div>
 
-      {warningCodes.has('no_speech') && <p className="note">{t('recNoSpeechWindow')}</p>}
-      {warningCodes.has('falling_behind') && <p className="note note--warn">{t('recSlow')}</p>}
+        {warningCodes.has('no_speech') && <p className="ft ft--c">{t('recNoSpeechWindow')}</p>}
+        {warningCodes.has('falling_behind') && <p className="banner banner--dummy">{t('recSlow')}</p>}
 
-      {last?.transcript && (
-        <div className="card">
-          <h2 className="card__title">{t('recTranscript')}</h2>
-          <p className="transcript">{last.transcript.slice(-160)}</p>
-        </div>
-      )}
+        {windows.length > 0 && (
+          <section aria-labelledby="lw-h">
+            <h2 id="lw-h" className="hd">
+              {t('recWindows')}
+            </h2>
+            <WindowRows windows={windows.slice()} follow />
+          </section>
+        )}
 
-      <button type="button" className="btn btn--primary" onClick={stop} disabled={phase !== 'live'}>
-        {t('recStop')}
-      </button>
-      <button type="button" className="btn btn--ghost" onClick={() => cb.current.onCancel()}>
-        {t('recCancel')}
-      </button>
-    </Screen>
+        <BottomBar>
+          <button type="button" className="btn" onClick={() => cb.current.onCancel()}>
+            {t('recCancel')}
+          </button>
+          <button type="button" className="btn btn--pri" onClick={stop} disabled={phase !== 'live'}>
+            {t('recStop')}
+          </button>
+        </BottomBar>
+      </Screen>
   );
+}
+
+function GlowBand({ band }: { band: BandKey | null }) {
+  useGlowBand(band);
+  return null;
 }

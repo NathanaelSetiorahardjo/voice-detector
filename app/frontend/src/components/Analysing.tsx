@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n';
 import { IconCheck } from './icons';
-import { Screen } from './Shell';
+import { Spinner } from './ScoreScale';
+import { BottomBar, Screen } from './Shell';
 
 const STEPS = ['anStep1', 'anStep2', 'anStep3', 'anStep4'] as const;
 
@@ -12,16 +13,16 @@ const STEPS = ['anStep1', 'anStep2', 'anStep3', 'anStep4'] as const;
 export function StepList({ active, done }: { active: number; done: boolean }) {
   const t = useT();
   return (
-    <ol className="steps">
+    <ol className="grp list steps">
       {STEPS.map((key, i) => {
         const status = done || i < active ? 'done' : i === active ? 'active' : 'pending';
         const label = status === 'done' ? t('anDone') : status === 'active' ? t('anActive') : t('anPending');
         return (
-          <li key={key} className={`step step--${status}`} aria-current={status === 'active' ? 'step' : undefined}>
-            <span className="step__dot" aria-hidden="true">
-              {status === 'done' ? <IconCheck /> : i + 1}
+          <li key={key} className={`row step step--${status}`} aria-current={status === 'active' ? 'step' : undefined}>
+            <span className="ic step__ic" aria-hidden="true">
+              {status === 'done' ? <IconCheck /> : status === 'active' ? <span className="step__pulse" /> : i + 1}
             </span>
-            <span className="step__text">{t(key)}</span>
+            <span className="row__tx">{t(key)}</span>
             <span className="visually-hidden">: {label}</span>
           </li>
         );
@@ -49,13 +50,19 @@ export function AnalysingScreen({ done, startAt = 0, onCancel }: Props) {
 
   return (
     <Screen title={t('anTitle')} className="analysing">
-      <div className="card" role="status" aria-live="polite">
+      <div className="ringbox">
+        <Spinner />
+        <p className="conf">{t('anWait')}</p>
+      </div>
+      <div role="status" aria-live="polite">
         <StepList active={active} done={done} />
       </div>
       {onCancel && (
-        <button type="button" className="btn btn--ghost" onClick={onCancel}>
-          {t('anCancel')}
-        </button>
+        <BottomBar>
+          <button type="button" className="btn" onClick={onCancel}>
+            {t('anCancel')}
+          </button>
+        </BottomBar>
       )}
     </Screen>
   );

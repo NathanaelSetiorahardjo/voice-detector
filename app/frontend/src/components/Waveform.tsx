@@ -42,8 +42,8 @@ export function Waveform({ peaks, duration, windows }: Props) {
 
   if (!bars || !duration) {
     return (
-      <section className="card" aria-labelledby="wave-h">
-        <h2 id="wave-h" className="card__title">
+      <section className="grp pad wavecard" aria-labelledby="wave-h">
+        <h2 id="wave-h" className="in-title">
           {t('waveTitle')}
         </h2>
         <p className="muted">{t('waveNone')}</p>
@@ -59,8 +59,8 @@ export function Waveform({ peaks, duration, windows }: Props) {
     b === 'synthetic' ? `url(#${hatchId})` : b === 'unclear' ? `url(#${dotsId})` : b === 'real' ? 'var(--real-bar)' : 'var(--wave-none)';
 
   return (
-    <section className="card" aria-labelledby="wave-h">
-      <h2 id="wave-h" className="card__title">
+    <section className="grp pad wavecard" aria-labelledby="wave-h">
+      <h2 id="wave-h" className="in-title">
         {t('waveTitle')}
       </h2>
       <svg

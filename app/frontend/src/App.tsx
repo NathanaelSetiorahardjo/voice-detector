@@ -80,7 +80,7 @@ export function App() {
   };
 
   return (
-    <AppShell>
+    <AppShell onHome={goHome}>
       {screen.name === 'home' && (
         <Home
           onFile={(f) => void analyse(async () => f)}

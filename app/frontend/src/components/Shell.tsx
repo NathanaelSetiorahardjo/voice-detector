@@ -1,18 +1,20 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { BACKEND } from '../api/client';
+import type { BandKey } from '../lib/band';
 import { useLang, useT } from '../i18n';
 import { IconInfo, IconLock } from './icons';
 
+/** iOS-style segmented control: ID | EN. */
 export function LanguageToggle() {
   const { lang, setLang } = useLang();
   const t = useT();
   return (
-    <div className="lang" role="group" aria-label={t('langToggleLabel')}>
+    <div className="seg" role="group" aria-label={t('langToggleLabel')}>
       {(['id', 'en'] as const).map((l) => (
         <button
           key={l}
           type="button"
-          className="lang__btn"
+          className="seg__btn"
           aria-pressed={lang === l}
           lang={l}
           onClick={() => setLang(l)}
@@ -58,17 +60,66 @@ export function DummyBanner({ show }: { show: boolean }) {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function Logo() {
+  return (
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#0a84ff" />
+          <stop offset="1" stopColor="#ff453a" />
+        </linearGradient>
+      </defs>
+      <rect width="30" height="30" rx="8" fill="url(#logo-g)" />
+      <g fill="#fff">
+        <rect x="7" y="12" width="2.6" height="6" rx="1.3" />
+        <rect x="11.5" y="8" width="2.6" height="14" rx="1.3" />
+        <rect x="16" y="10.5" width="2.6" height="9" rx="1.3" />
+        <rect x="20.5" y="13" width="2.6" height="4" rx="1.3" />
+      </g>
+    </svg>
+  );
+}
+
+/** Soft colour glows behind everything take the current band's colour. */
+export function useGlowBand(band: BandKey | null) {
+  useEffect(() => {
+    document.body.dataset.band = band ?? '';
+    return () => {
+      document.body.dataset.band = '';
+    };
+  }, [band]);
+}
+
+export function AppShell({ children, onHome }: { children: ReactNode; onHome: () => void }) {
   const t = useT();
   return (
     <div className="app">
-      <header className="header">
-        <p className="brand">{t('appName')}</p>
+      <div className="glow" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+      <header className="nav">
+        <button type="button" className="brand" onClick={onHome} aria-label={t('backHome')}>
+          <Logo />
+          <span>{t('appName')}</span>
+        </button>
         <LanguageToggle />
       </header>
-      <PrivacyLine />
-      <MockBanner />
-      <main className="main">{children}</main>
+      <main className="main">
+        <PrivacyLine />
+        <MockBanner />
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** Frosted action bar fixed to the bottom of the screen. */
+export function BottomBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="bottom">
+      <div className="bottom__in">{children}</div>
     </div>
   );
 }
@@ -78,10 +129,12 @@ export function Screen({
   title,
   children,
   className = '',
+  hideTitle = false,
 }: {
   title: string;
   children: ReactNode;
   className?: string;
+  hideTitle?: boolean;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -90,7 +143,7 @@ export function Screen({
   }, []);
   return (
     <section className={`screen ${className}`.trim()}>
-      <h1 ref={ref} tabIndex={-1} className="screen__title">
+      <h1 ref={ref} tabIndex={-1} className={hideTitle ? 'visually-hidden' : 'title'}>
         {title}
       </h1>
       {children}
