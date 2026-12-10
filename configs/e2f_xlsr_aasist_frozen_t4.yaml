@@ -1,0 +1,37 @@
+# E2-frozen (T4 variant of E2): XLS-R 300M FROZEN, first 12 of 24 transformer layers, AASIST trained.
+# Purpose: a scored E2-type result on one Colab T4 in ~1.5-2 h (notebook 03t). It is NOT the E2 recipe
+# (Tak et al. fine-tune all of XLS-R, lr 1e-6, configs/e2_xlsr_aasist.yaml) and is reported as its own
+# row, "E2-frozen". Expect a higher EER than full E2.
+# Why frozen + 12 layers: on a T4 the full fine-tune is ~1 h+ per epoch; with XLS-R frozen only AASIST
+# (~0.3M parameters) gets gradients, and lower/middle SSL layers carry most of the spoofing cue
+# (El Kheir et al., NAACL Findings 2025), at half the front-end compute.
+# Why not cache features to Drive: 199 x 1024 fp16 per 4 s window = ~400 KB, ~80 GB for train + dev +
+# LA eval + ITW. Running the frozen front-end each epoch keeps random crops and RawBoost too.
+# Head recipe: AASIST's own (Jung et al. 2022): Adam lr 1e-4, wd 1e-4, cosine; balanced BCE as E2.
+experiment: E2-frozen
+model:
+  name: xlsr_aasist
+  ssl: facebook/wav2vec2-xls-r-300m
+  normalize_input: true
+  freeze_ssl: true
+  ssl_layers: 12
+data:                       # relative to VDETECT_DATA
+  train: asvspoof2019_la/train
+  dev: asvspoof2019_la/dev
+  dev_max_files: 6000       # fixed stratified DEV subset for early stopping (full DEV = 24,844 files)
+train:
+  epochs: 8                 # head-only training converges fast; early stopping usually ends sooner
+  batch_size: 32
+  eval_batch_size: 64
+  lr: 1.0e-4
+  weight_decay: 1.0e-4
+  optimizer: adam
+  scheduler: cosine
+  amp: fp16                 # T4 has no bf16; weights stay fp32, GradScaler on
+  patience: 3               # early stopping on DEV-subset file-level EER
+  num_workers: all          # RawBoost (~30 ms/crop) on Colab's 2 vCPUs is the bottleneck
+  class_weight: balanced
+  slim_finished: false      # checkpoints hold only AASIST (a few MB), nothing to slim
+augment:
+  rawboost_algo: 5
+  phone_p: 0.0
