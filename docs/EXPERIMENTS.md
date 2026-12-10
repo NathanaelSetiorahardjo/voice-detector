@@ -14,6 +14,10 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 | E2 | configs/e2_xlsr_aasist.yaml | T1 + RawBoost | | | | | | | | |
 | E2-phone | configs/e2_xlsr_aasist_phone.yaml | T1 + RawBoost + phone aug | | | | | | | | |
 | E2-frozen | configs/e2f_xlsr_aasist_frozen_t4.yaml | T1 + RawBoost | | | | | | | | XLS-R frozen (12 layers), AASIST trained; T4 variant, NOT E2. Dev = 6,000-file DEV subset |
+| E2-mlp | configs/fusion_control.yaml on frozen E2 | head on LA dev | | | | | | | | control: E2 embedding only, same head as E3/E4 (notebook 04) |
+| E3 | configs/e3_fusion.yaml on frozen E2 + Whisper small | head on LA dev | | | | | | | | E2 embedding + Whisper encoder mean/std (notebook 04) |
+| E4 | configs/e4_fusion.yaml on frozen E2 + Whisper small | head on LA dev | | | | | | | | E3 + decoding stats (notebook 04) |
+| E2-frozen-mlp / E3-frozen / E4-frozen | same configs on frozen E2-frozen | head on LA dev | | | | | | | | fusion on the T4 variant; never compare with E3/E4 on full E2 |
 
 ## Phone channel (EER %, file level; AMR-NB never seen in training)
 | ID | Test set | Clean | Opus 12k | AMR-NB 12.2k | mu-law | Seeds | Commit | GPU |

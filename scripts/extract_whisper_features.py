@@ -36,14 +36,18 @@ def main(argv=None) -> int:
     ap.add_argument("--device", help="cuda | cpu; default: cuda if available")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--shard-size", type=int, default=500, help="files per shard")
+    ap.add_argument("--no-decode", action="store_true",
+                    help="encoder features only (E3); much faster, but E4 cannot use them. "
+                         "Use a different OUT_DIR than for full features")
     args = ap.parse_args(argv)
 
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     wcfg = cfg["whisper"]
     feat = WhisperFeaturizer(args.model or wcfg["model"], args.language or wcfg["language"],
                              device=args.device, window_sec=cfg["window_sec"],
-                             max_tokens=wcfg.get("max_tokens", 96))
-    print(f"Whisper {feat.model_name} on {feat.device} (fp16={feat.fp16}), language={feat.language}")
+                             max_tokens=wcfg.get("max_tokens", 96), decode=not args.no_decode)
+    print(f"Whisper {feat.model_name} on {feat.device} (fp16={feat.fp16}), language={feat.language}, "
+          f"decode={feat.decode}")
     t0 = time.time()
     paths = extract_manifest(args.manifest, args.out_dir, feat, args.audio_root,
                              cfg["window_sec"], cfg["hop_sec"], args.batch_size, args.shard_size)
