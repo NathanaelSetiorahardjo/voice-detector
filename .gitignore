@@ -11,6 +11,10 @@ results/*
 *.wav
 *.flac
 *.mp3
+*.m4a
+*.ogg
+*.opus
+*.webm
 *.pt
 *.ckpt
 wandb/

@@ -33,6 +33,11 @@ Set the data root (datasets are never committed):
 export VDETECT_DATA=/path/to/datasets
 ```
 
+## App backend
+FastAPI server for the demo: `POST /analyze` (file upload) and `WebSocket /stream` (live microphone),
+4 s windows every 2 s, per-window scores, running verdict and transcript. Stores no audio.
+How to run it, the JSON shapes and the privacy rules: **app/backend/README.md**.
+
 ## Preprocessing
 Mono 16 kHz → silero-vad trim of leading/trailing silence → (optional phone copy) → -23 LUFS.
 Writes WAVs plus `manifest.csv` (path, label, dataset, speaker_id, duration_s) and `skipped.csv`.
