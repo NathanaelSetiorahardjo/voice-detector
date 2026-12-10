@@ -28,7 +28,8 @@ holds no weights).
    For E3 / E3-frozen also download the acoustic model it was built on
    (`checkpoints\E2\seed0\best.pt` or `checkpoints\E2-frozen\seed0\best.pt`). The app checks by
    SHA-256 that it is the exact file the fusion was trained on and skips the fusion otherwise.
-3. Start the backend as usual:
+3. Start the demo: `scripts\start_demo.bat` (opens the backend and the frontend in two windows
+   and the browser once the model has loaded), or the backend alone as usual:
    ```
    .venv\Scripts\activate
    uvicorn app.backend.main:app --host 127.0.0.1 --port 8000
