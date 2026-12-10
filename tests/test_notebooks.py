@@ -37,7 +37,7 @@ def test_vdetect_importable_after_editable_install(path):
 
 
 @pytest.mark.parametrize("name", ["02_first_experiments.ipynb", "03_xlsr_aasist.ipynb",
-                                  "03t_xlsr_aasist_frozen_t4.ipynb"])
+                                  "03t_xlsr_aasist_frozen_t4.ipynb", "04_fusion_e3_e4.ipynb"])
 def test_scripts_stop_on_failure(name):
     """`!python script.py` ignores a non-zero exit, so a failed step let later cells run on
     missing files. 02 runs every script through run(), which raises."""

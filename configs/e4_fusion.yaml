@@ -1,0 +1,24 @@
+# E4: E3 + Whisper greedy-decoding statistics (mean/min token log-prob, mean/max entropy, n_tokens,
+# no_speech_prob), z-normalised on bona fide fit speech. Everything else identical to E3
+# (configs/e3_fusion.yaml), so E4 - E3 is the effect of the decoding statistics alone.
+# Needs FULL Whisper features (extracted without --no-decode).
+experiment: E4
+fusion:
+  blocks: [e2, enc, dec]
+  val_frac: 0.2
+  split_seed: 0             # the same DEV split for every seed and every experiment
+mlp:
+  hidden: 256
+  dropout: 0.3
+  in_dropout: 0.1
+train:
+  epochs: 60
+  batch_size: 256
+  eval_batch_size: 2048
+  lr: 1.0e-3
+  weight_decay: 1.0e-2
+  optimizer: adamw
+  scheduler: cosine
+  amp: none                 # a 0.5M-parameter MLP: fp32 is fast enough and exact
+  patience: 10              # early stopping on the DEV validation part, file-level EER
+  class_weight: balanced
