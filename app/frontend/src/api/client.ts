@@ -22,6 +22,28 @@ export const MAX_UPLOAD_MB = 25;
 export const MIN_SECONDS = 3;
 
 // ---------------------------------------------------------------------------------------------
+// GET /health  (which model the server loaded)
+// ---------------------------------------------------------------------------------------------
+
+export interface ModelInfo {
+  /** e.g. "E2-frozen", "E3-frozen", "E1a-phone", "lite". */
+  experiment: string;
+  kind: 'fusion' | 'acoustic' | 'lite' | string;
+}
+
+/** The model the server scores with, or null (mock mode, placeholder scorer, server down). */
+export async function fetchModel(signal?: AbortSignal): Promise<ModelInfo | null> {
+  if (BACKEND === 'mock') return null;
+  try {
+    const res = await fetch(`${HTTP_BASE}/health`, { signal });
+    const data = (await res.json()) as { dummy_scorer?: boolean; model?: ModelInfo | null };
+    return data.dummy_scorer || !data.model ? null : data.model;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // POST /analyze  (file upload)
 // ---------------------------------------------------------------------------------------------
 

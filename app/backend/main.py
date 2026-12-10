@@ -61,6 +61,7 @@ def create_app(cfg: AppConfig | None = None, engine: WindowEngine | None = None,
         return {"status": "ok" if eng else "loading",
                 "scorer": type(eng.scorer).__name__ if eng else None,
                 "dummy_scorer": eng.is_dummy if eng else None,
+                "model": eng.scorer.info() if eng and hasattr(eng.scorer, "info") else None,
                 "transcriber": cfg.transcriber.get("backend"),
                 "whisper_model": cfg.transcriber.get("model"),
                 "language": cfg.language, "window_sec": cfg.window_sec, "hop_sec": cfg.hop_sec}

@@ -19,7 +19,10 @@ Optional, if the scorer already runs Whisper (E3/E4 features):
   returns the score plus the transcript of that Whisper pass, so the app does not run Whisper
   a second time (configs/app.yaml: transcriber.backend = "scorer").
 
-To plug a model in, write a factory `build_scorer(checkpoint, device, language) -> Scorer`
+Trained checkpoints of this repo (E1a, E2, E2-frozen, E3/E4 fusion, lite) load with
+scorer.kind "model" (vdetect.streaming.model_scorer); see docs/APP_MODEL.md.
+
+To plug in any other model, write a factory `build_scorer(checkpoint, device, language) -> Scorer`
 anywhere in the package and point configs/app.yaml at it:
 
     scorer: {kind: factory, factory: "vdetect.fusion.app_scorer:build_scorer",
@@ -28,10 +31,13 @@ anywhere in the package and point configs/app.yaml at it:
 from __future__ import annotations
 
 import importlib
+import logging
 import os
 from typing import Protocol, runtime_checkable
 
 import numpy as np
+
+log = logging.getLogger("vdetect.scorer")
 
 
 @runtime_checkable
@@ -66,21 +72,43 @@ class DummyScorer:
 
 
 def load_scorer(cfg: dict, language: str) -> Scorer:
-    """Build the scorer described by configs/app.yaml `scorer:`."""
-    kind = (cfg or {}).get("kind", "dummy")
+    """Build the scorer described by configs/app.yaml `scorer:`.
+
+    kind "model": vdetect.streaming.model_scorer.build_scorer. `checkpoint` may be a list (the
+    first file that exists and loads wins); with `if_missing: dummy` the app still starts, on
+    placeholder scores, when none of them is there (every response then says "dummy_scorer").
+    """
+    cfg = cfg or {}
+    kind = cfg.get("kind", "dummy")
     if kind == "dummy":
         return DummyScorer(cfg.get("value"))
+    if kind == "model":
+        from vdetect.streaming.model_scorer import build_scorer
+        # env var wins over the yaml list: one-off runs without editing the config
+        checkpoint = os.environ.get("VDETECT_SCORER_CKPT") or cfg.get("checkpoint")
+        if_missing = cfg.get("if_missing", "error")
+        if if_missing not in ("error", "dummy"):
+            raise ValueError('scorer.if_missing must be "error" or "dummy"')
+        try:
+            return build_scorer(checkpoint=checkpoint, device=cfg.get("device"), language=language,
+                                acoustic_checkpoint=cfg.get("acoustic_checkpoint"),
+                                whisper_cache=cfg.get("whisper_cache"))
+        except FileNotFoundError as e:
+            if if_missing != "dummy":
+                raise
+            log.warning("no trained model loaded, using placeholder scores: %s", e)
+            return DummyScorer()
     if kind == "factory":
         target = cfg.get("factory")
         if not target or ":" not in target:
             raise ValueError('scorer.factory must look like "package.module:function"')
         checkpoint = cfg.get("checkpoint") or os.environ.get("VDETECT_SCORER_CKPT")
         if not checkpoint:
-            raise ValueError("scorer.checkpoint (or env VDETECT_SCORER_CKPT) is not set")
+            raise ValueError("scorer.checkpoint (or env var VDETECT_SCORER_CKPT) is not set")
         module, func = target.split(":", 1)
         scorer = getattr(importlib.import_module(module), func)(
             checkpoint=checkpoint, device=cfg.get("device"), language=language)
         if not isinstance(scorer, Scorer):
             raise TypeError(f"{target} returned {type(scorer).__name__}, which has no score(window)")
         return scorer
-    raise ValueError(f"unknown scorer.kind {kind!r} (use dummy or factory)")
+    raise ValueError(f"unknown scorer.kind {kind!r} (use dummy, model or factory)")
