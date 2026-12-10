@@ -13,6 +13,7 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 | E1b | configs/e1_aasist.yaml | T1 | | | | | | | | |
 | E2 | configs/e2_xlsr_aasist.yaml | T1 + RawBoost | | | | | | | | |
 | E2-phone | configs/e2_xlsr_aasist_phone.yaml | T1 + RawBoost + phone aug | | | | | | | | |
+| E2-frozen | configs/e2f_xlsr_aasist_frozen_t4.yaml | T1 + RawBoost | | | | | | | | XLS-R frozen (12 layers), AASIST trained; T4 variant, NOT E2. Dev = 6,000-file DEV subset |
 
 ## Phone channel (EER %, file level; AMR-NB never seen in training)
 | ID | Test set | Clean | Opus 12k | AMR-NB 12.2k | mu-law | Seeds | Commit | GPU |

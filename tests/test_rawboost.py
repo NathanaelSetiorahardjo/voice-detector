@@ -71,3 +71,25 @@ def test_chain_applies_in_order_and_merges_info():
 
     y, info = Chain(a, None, b)(np.zeros(3, np.float32), rng=np.random.default_rng(0))
     assert calls == ["a", "b"] and list(y) == [2, 2, 2] and info == {"a": 1}
+
+
+def test_lnl_repeated_product_matches_np_power():
+    """LnL builds x^k by repeated products (2x faster); the output must equal the np.power form."""
+    import numpy as np
+    from vdetect.data import rawboost as rb
+
+    def lnl_power(x, r, p, fs=rb.SR):
+        y = np.zeros_like(x)
+        minG, maxG = p.minG, p.maxG
+        for i in range(p.N_f):
+            if i == 1:
+                minG, maxG = p.minG - p.minBiasLinNonLin, p.maxG - p.maxBiasLinNonLin
+            y = y + rb._fir(np.power(x, i + 1), rb._notch_coeffs(r, p, minG, maxG, fs))
+        return rb._norm(y - y.mean(), always=False)
+
+    p = rb.RawBoostParams()
+    for seed in range(5):
+        x = np.random.default_rng(100 + seed).standard_normal(32000) * 0.1
+        a = rb.lnl_convolutive(x, np.random.default_rng(seed), p)
+        b = lnl_power(x, np.random.default_rng(seed), p)
+        assert np.allclose(a, b, rtol=0, atol=1e-12)

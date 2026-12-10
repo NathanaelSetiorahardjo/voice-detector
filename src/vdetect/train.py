@@ -37,8 +37,8 @@ def build_model(cfg: dict, for_checkpoint: bool = False) -> nn.Module:
     MODELS.setdefault("logspec_lcnn", LogSpecLCNN)
     MODELS.setdefault("xlsr_aasist", XLSRAASIST)
     kw = {k: v for k, v in cfg.items() if k != "name"}
-    if for_checkpoint and cfg["name"] == "xlsr_aasist":
-        kw["pretrained"] = False
+    if for_checkpoint and cfg["name"] == "xlsr_aasist" and not cfg.get("freeze_ssl"):
+        kw["pretrained"] = False  # a frozen-SSL checkpoint holds only AASIST: XLS-R comes from HF
     return MODELS[cfg["name"]](**kw)
 
 
@@ -61,12 +61,12 @@ def gpu_type() -> str:
 def resolve_num_workers(n="auto") -> int:
     """DataLoader workers. "auto" = all CPUs but one, at most 10: crops are read (and phone-coded
     through ffmpeg) on the CPU, so too few workers leave the GPU idle (a Colab A100 has 12 vCPUs)."""
-    if n is None or n == "auto":
+    if n is None or n in ("auto", "all"):  # "all": every CPU (a 2-vCPU T4 runtime is CPU-bound)
         try:
             cpus = len(os.sched_getaffinity(0))
         except AttributeError:  # Windows / macOS
             cpus = os.cpu_count() or 1
-        return max(0, min(10, cpus - 1))
+        return max(0, min(10, cpus if n == "all" else cpus - 1))
     return int(n)
 
 

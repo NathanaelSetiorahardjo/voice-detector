@@ -30,6 +30,24 @@ def load_config(path: Path) -> dict:
     return {**base, **cfg}
 
 
+def dev_subset(manifest: Path, n: int, out_dir: Path) -> Path:
+    """Stratified random subset of the DEV manifest (same files for every seed and every resume:
+    fixed sampling seed 0). DEV only, so hard rule 1 holds. Written next to the checkpoints."""
+    import pandas as pd
+    df = pd.read_csv(manifest)
+    if len(df) <= n:
+        return manifest
+    frac = n / len(df)
+    keep = [g.sample(n=max(1, round(len(g) * frac)), random_state=0).index
+            for _, g in df.groupby("label")]
+    sub = df.loc[sorted(i for idx in keep for i in idx)]
+    out = Path(out_dir) / "dev_subset.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sub.to_csv(out, index=False)
+    print(f"DEV subset: {len(sub)} of {len(df)} files ({int(sub['label'].eq(0).sum())} bona fide)")
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("config", type=Path)
@@ -55,7 +73,10 @@ def main(argv=None) -> int:
     aug = Chain(rawboost, phone) if rawboost and phone else (rawboost or phone)
     train_ds = TrainCrops(root / d["train"] / "manifest.csv", window_sec=cfg["window_sec"],
                           augment=aug, seed=args.seed)
-    dev_ds = EvalWindows(root / d["dev"] / "manifest.csv", window_sec=cfg["window_sec"],
+    dev_manifest = root / d["dev"] / "manifest.csv"
+    if d.get("dev_max_files"):  # fixed stratified DEV subset for per-epoch early stopping (T4 speed)
+        dev_manifest = dev_subset(dev_manifest, int(d["dev_max_files"]), args.out)
+    dev_ds = EvalWindows(dev_manifest, audio_root=root / d["dev"], window_sec=cfg["window_sec"],
                          hop_sec=cfg["hop_sec"])
     print(f"{cfg['experiment']} seed {args.seed} on {gpu_type()}: train {len(train_ds)} files, "
           f"dev {len(dev_ds.df)} files / {len(dev_ds)} windows")
