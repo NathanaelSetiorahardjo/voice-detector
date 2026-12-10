@@ -4,28 +4,32 @@
    COLOUR and TYPE: system grey ground, white grouped cards, iOS green/orange/red, blue accent; SF Pro, Inter fallback
    LAYOUT: frosted nav, one centred column; result splits ring | details above 900 px; frosted bottom action bar */
 
+/* Palette: the original frontend's (PR #12) deep green, warm paper ground and its band colours,
+   set in the iOS layout. --blue is the accent name used throughout; it holds that deep green. */
 :root {
   color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter Variable', Inter, system-ui, sans-serif;
 
-  --bg: #f2f2f7;
-  --card: rgba(255, 255, 255, 0.86);
-  --ink: #000;
-  --sec: #6e6e73;
-  --sep: rgba(60, 60, 67, 0.18);
-  --fill: rgba(120, 120, 128, 0.12);
-  --glass: rgba(249, 249, 251, 0.72);
-  --blue: #007aff;
-  --green: #34c759;
-  --orange: #ff9500;
-  --red: #ff3b30;
-  --indigo: #5856d6;
-  --teal: #30b0c7;
-  --grey: #8e8e93;
-  /* Text-safe versions of the band colours (AA on white). */
-  --green-ink: #248a3d;
-  --orange-ink: #c93400;
-  --red-ink: #d70015;
+  --bg: #f6f4ee;
+  --card: rgba(255, 255, 255, 0.9);
+  --ink: #1b221f;
+  --sec: #5b6661;
+  --sep: rgba(27, 34, 31, 0.14);
+  --fill: rgba(74, 85, 80, 0.1);
+  --glass: rgba(246, 244, 238, 0.74);
+  --blue: #0b5a4a;
+  --on-accent: #ffffff;
+  --mock-ink: #5b2aa6;
+  --green: #3f9b61;
+  --orange: #b87700;
+  --red: #c8372d;
+  --indigo: #0b5a4a;
+  --teal: #2f7f72;
+  --grey: #8a877b;
+  /* Text-safe versions of the band colours (AA on the light cards). */
+  --green-ink: #17542c;
+  --orange-ink: #6b4300;
+  --red-ink: #9a231b;
 
   --g1: var(--blue);
   --g2: var(--red);
@@ -35,22 +39,25 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000;
-    --card: rgba(28, 28, 30, 0.86);
-    --ink: #fff;
-    --sec: #98989f;
-    --sep: rgba(84, 84, 88, 0.6);
-    --fill: rgba(120, 120, 128, 0.28);
-    --glass: rgba(22, 22, 24, 0.7);
-    --blue: #0a84ff;
-    --green: #30d158;
-    --orange: #ff9f0a;
-    --red: #ff453a;
-    --indigo: #5e5ce6;
-    --teal: #40c8e0;
-    --green-ink: #30d158;
-    --orange-ink: #ff9f0a;
-    --red-ink: #ff6961;
+    --bg: #0e1311;
+    --card: rgba(26, 33, 30, 0.88);
+    --ink: #eef2ef;
+    --sec: #a3ada8;
+    --sep: rgba(200, 214, 207, 0.16);
+    --fill: rgba(170, 190, 180, 0.16);
+    --glass: rgba(14, 19, 17, 0.72);
+    --blue: #5cc0a3;
+    --on-accent: #06231c;
+    --mock-ink: #c9a8ff;
+    --green: #5cbf7e;
+    --orange: #e0a33a;
+    --red: #ef6a5f;
+    --indigo: #5cc0a3;
+    --teal: #4fa596;
+    --grey: #8f9a95;
+    --green-ink: #7fd39b;
+    --orange-ink: #f0b95a;
+    --red-ink: #f58a80;
   }
 }
 
@@ -152,7 +159,7 @@ p { margin: 0; }
   font-size: 14px; line-height: 1.35;
 }
 .banner svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
-.banner--mock { background: color-mix(in srgb, var(--indigo) 14%, transparent); color: var(--indigo); }
+.banner--mock { background: color-mix(in srgb, #7a3fd0 14%, transparent); color: var(--mock-ink); }
 .banner--dummy { background: color-mix(in srgb, var(--orange) 14%, transparent); color: var(--orange-ink); }
 .warnings { display: flex; flex-direction: column; gap: 8px; }
 
@@ -182,7 +189,7 @@ button.row:active, .btn:active, .tile:active { transform: scale(0.97); }
 .chev { color: var(--sec); opacity: 0.6; font-size: 22px; line-height: 1; }
 .ic {
   flex: none; width: 32px; height: 32px; border-radius: 9px;
-  display: grid; place-items: center; color: #fff; font-size: 15px; font-weight: 700;
+  display: grid; place-items: center; color: var(--on-accent); font-size: 15px; font-weight: 700;
 }
 .ic svg { width: 18px; height: 18px; }
 .link {
@@ -207,7 +214,7 @@ button.row:active, .btn:active, .tile:active { transform: scale(0.97); }
   background: var(--fill); color: var(--blue); font-size: 17px; font-weight: 600; cursor: pointer;
   transition: transform 0.3s var(--spring), opacity 0.2s;
 }
-.btn--pri { background: var(--blue); color: #fff; }
+.btn--pri { background: var(--blue); color: var(--on-accent); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
 /* ---- home ----------------------------------------------------------------------------- */
@@ -223,7 +230,7 @@ button.row:active, .btn:active, .tile:active { transform: scale(0.97); }
 .tile__tx span { color: var(--sec); font-size: 14px; }
 .upb {
   flex: none; width: 84px; height: 84px; border-radius: 24px; background: var(--blue);
-  display: grid; place-items: center; color: #fff;
+  display: grid; place-items: center; color: var(--on-accent);
 }
 .upb svg { width: 34px; height: 34px; stroke-width: 2.2; }
 .recb {
@@ -310,10 +317,10 @@ button.row:active, .btn:active, .tile:active { transform: scale(0.97); }
 /* ---- analysing ------------------------------------------------------------------------ */
 .analysing .ringbox { margin-top: 4px; }
 .step__ic { background: var(--fill); color: var(--sec); }
-.step--done .step__ic { background: var(--green); color: #fff; animation: pop 0.5s var(--spring); }
+.step--done .step__ic { background: var(--green); color: var(--on-accent); animation: pop 0.5s var(--spring); }
 .step--active .step__ic { background: var(--blue); }
 .step--pending .row__tx { color: var(--sec); }
-.step__pulse { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: blink 1.2s ease-in-out infinite; }
+.step__pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--on-accent); animation: blink 1.2s ease-in-out infinite; }
 .steps .row { cursor: default; }
 
 /* ---- live recording ------------------------------------------------------------------- */
