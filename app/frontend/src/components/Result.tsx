@@ -6,7 +6,7 @@ import type { ResultView } from '../lib/view';
 import { useLang, useLangName, useT } from '../i18n';
 import { Ring, ScoreScale, confidenceText } from './ScoreScale';
 import { IconInfo } from './icons';
-import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
+import { BottomBar, DummyBanner, Screen } from './Shell';
 import { WindowRows } from './WindowRows';
 import { Waveform } from './Waveform';
 
@@ -171,7 +171,6 @@ export function ResultScreen({ view, onAgain }: { view: ResultView; onAgain: () 
   const warnings = result.warnings.filter((w) => w.code !== 'dummy_scorer');
   const mismatch = sample && sample.language !== result.language;
 
-  useGlowBand(band);
 
   return (
     <Screen title={t('resTitle')} hideTitle className="result">

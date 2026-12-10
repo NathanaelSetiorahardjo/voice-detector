@@ -8,6 +8,8 @@ export const id = {
   dummyBanner: 'Model sementara: skor di bawah ini belum bermakna.',
   privacy: 'Audio dianalisis dan tidak disimpan.',
   langToggleLabel: 'Bahasa antarmuka',
+  themeToDark: 'Ganti ke mode gelap',
+  themeToLight: 'Ganti ke mode terang',
   backHome: 'Kembali ke beranda',
 
   homeTitle: 'Suara ini asli atau buatan AI?',
@@ -159,6 +161,8 @@ export const en: Record<Key, string> = {
   dummyBanner: 'Placeholder model: the scores below do not mean anything yet.',
   privacy: 'Your audio is analysed and not stored.',
   langToggleLabel: 'Interface language',
+  themeToDark: 'Switch to dark mode',
+  themeToLight: 'Switch to light mode',
   backHome: 'Back to home',
 
   homeTitle: 'Is this voice real or made by AI?',
