@@ -7,12 +7,12 @@ import {
   type StreamWindowMessage,
   type WindowScore,
 } from '../api/types';
-import { resolveBand, type BandKey } from '../lib/band';
+import { resolveBand } from '../lib/band';
 import { PEAK_SEC } from '../lib/peaks';
 import type { ResultView } from '../lib/view';
 import { useT } from '../i18n';
 import { AnalysingScreen } from './Analysing';
-import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
+import { BottomBar, DummyBanner, Screen } from './Shell';
 import { Ring } from './ScoreScale';
 import { LiveWave } from './LiveWave';
 import { WindowRows } from './WindowRows';
@@ -164,7 +164,6 @@ export function Recording({ onDone, onError, onCancel }: Props) {
 
   return (
       <Screen title={t('recTitle')} hideTitle className="recording">
-        <GlowBand band={band} />
         <DummyBanner show={warningCodes.has('dummy_scorer')} />
         {simulated && <p className="banner banner--dummy">{t('recMockMic')}</p>}
 
@@ -222,9 +221,4 @@ export function Recording({ onDone, onError, onCancel }: Props) {
         </BottomBar>
       </Screen>
   );
-}
-
-function GlowBand({ band }: { band: BandKey | null }) {
-  useGlowBand(band);
-  return null;
 }

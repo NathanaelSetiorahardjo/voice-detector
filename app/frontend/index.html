@@ -6,6 +6,15 @@
     <meta name="theme-color" content="#f6f4ee" />
     <meta name="referrer" content="no-referrer" />
     <title>CekSuara</title>
+    <script>
+      // Set the theme before first paint so the page does not flash: saved pick, else the system setting.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('ceksuara.theme'); } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

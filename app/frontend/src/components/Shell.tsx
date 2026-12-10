@@ -1,8 +1,61 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BACKEND } from '../api/client';
-import type { BandKey } from '../lib/band';
 import { useLang, useT } from '../i18n';
-import { IconInfo, IconLock } from './icons';
+import { IconInfo, IconLock, IconMoon, IconSun } from './icons';
+
+const THEME_KEY = 'ceksuara.theme'; // same key as the inline script in index.html
+type Theme = 'light' | 'dark';
+
+function savedTheme(): Theme | null {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === 'light' || v === 'dark' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Light/dark switch. Follows the system setting until the user picks one. */
+export function ThemeToggle() {
+  const t = useT();
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!savedTheme()) setTheme(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const next: Theme = theme === 'dark' ? 'light' : 'dark';
+  const label = t(next === 'dark' ? 'themeToDark' : 'themeToLight');
+  return (
+    <button
+      type="button"
+      className="iconbtn"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        try {
+          localStorage.setItem(THEME_KEY, next);
+        } catch {
+          /* storage blocked: the pick lasts for this visit only */
+        }
+        setTheme(next);
+      }}
+    >
+      {theme === 'dark' ? <IconSun /> : <IconMoon />}
+    </button>
+  );
+}
 
 /** iOS-style segmented control: ID | EN. */
 export function LanguageToggle() {
@@ -80,31 +133,19 @@ function Logo() {
   );
 }
 
-/** Soft colour glows behind everything take the current band's colour. */
-export function useGlowBand(band: BandKey | null) {
-  useEffect(() => {
-    document.body.dataset.band = band ?? '';
-    return () => {
-      document.body.dataset.band = '';
-    };
-  }, [band]);
-}
-
 export function AppShell({ children, onHome }: { children: ReactNode; onHome: () => void }) {
   const t = useT();
   return (
     <div className="app">
-      <div className="glow" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
       <header className="nav">
         <button type="button" className="brand" onClick={onHome} aria-label={t('backHome')}>
           <Logo />
           <span>{t('appName')}</span>
         </button>
-        <LanguageToggle />
+        <div className="nav__end">
+          <ThemeToggle />
+          <LanguageToggle />
+        </div>
       </header>
       <main className="main">
         <PrivacyLine />
