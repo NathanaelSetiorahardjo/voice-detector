@@ -12,7 +12,7 @@ import {
 } from './types';
 
 /** <<< THE ONE LINE TO CHANGE: 'mock' = fake data, 'real' = talk to app/backend. */
-export const BACKEND = 'mock' as 'mock' | 'real';
+export const BACKEND = 'real' as 'mock' | 'real';
 
 const HTTP_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:8000';
 const WS_BASE = HTTP_BASE.replace(/^http/, 'ws');

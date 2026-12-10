@@ -15,5 +15,5 @@ pytest
 silero-vad
 pyloudnorm
 fastapi
-uvicorn
+uvicorn[standard]
 httpx

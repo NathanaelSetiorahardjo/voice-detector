@@ -18,8 +18,9 @@ npm run build        # typecheck + production build
 npm run check:no-audio
 ```
 
-It starts in **mock mode**: a purple banner says so, and nothing it shows is a real detection.
-Force a mock case with a URL parameter: `?mock=real|unclear|synthetic|too_short|too_noisy|no_speech|server_error`.
+It talks to the real backend (`BACKEND = 'real'` in `src/api/client.ts`), so start `app/backend` first.
+For a UI-only preview set `BACKEND = 'mock'`: a purple banner then says so, and nothing it shows is a real detection.
+In mock mode, force a case with a URL parameter: `?mock=real|unclear|synthetic|too_short|too_noisy|no_speech|server_error`.
 `?dummy=0` hides the "placeholder model" banner.
 
 ## Switching from mock to the real backend
