@@ -3,6 +3,7 @@
   py -3.10 scripts/bench_scorer.py                       # the scorer configs/app.yaml would load
   py -3.10 scripts/bench_scorer.py --checkpoint checkpoints/E2-frozen/best.pt
   py -3.10 scripts/bench_scorer.py --arch all [--threads 4]   # every model type, RANDOM weights
+  add --int8 to time the int8 CPU variant (configs/app.yaml scorer.int8)
 
 --arch uses the real architectures with random weights (timing depends on the architecture, not
 the weights; nothing is downloaded): lite, e1a (LCNN width 16), e2-frozen (XLS-R 300M, first 12
@@ -27,7 +28,7 @@ WHISPER_SMALL = dict(n_mels=80, n_audio_ctx=1500, n_audio_state=768, n_audio_hea
                      n_text_head=12, n_text_layer=12)
 
 
-def random_scorer(arch: str, device: str):
+def random_scorer(arch: str, device: str, int8: bool = False):
     import torch
     from vdetect.streaming import model_scorer as ms
     torch.manual_seed(0)
@@ -53,7 +54,8 @@ def random_scorer(arch: str, device: str):
         model = XLSRAASIST(ssl_config=dict(XLSR_300M_ARCH), **kw)
         cfg = {"name": "xlsr_aasist", **kw}
     ck = {"model": {}, "config": {"experiment": arch, "model": cfg, "train": {"amp": "fp16"}}}
-    acoustic = ms.AcousticScorer("random", device, ck=ck, model=model)
+    acoustic = ms.AcousticScorer("random", device, ck=ck, model=model,
+                                 int8=int8 and arch != "e3-frozen")
     if arch != "e3-frozen":
         return acoustic
     from whisper.model import ModelDimensions, Whisper
@@ -62,6 +64,8 @@ def random_scorer(arch: str, device: str):
     from vdetect.fusion.mlp import FusionMLP
     w = Whisper(ModelDimensions(**WHISPER_SMALL))
     feat = WhisperFeaturizer("small", "id", device=device, model=w, decode=False)
+    if int8:
+        model = ms.quantize_int8(model.eval())
     emb = AcousticEmbedder(None, device=device, model=model, config=ck["config"])
     dims = {"e2": emb.dim, "enc": 2 * WHISPER_SMALL["n_audio_state"]}
     norm = {b: {"mean": [0.0] * d, "std": [1.0] * d} for b, d in dims.items()}
@@ -92,6 +96,7 @@ def main(argv=None) -> int:
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--threads", type=int, help="torch CPU threads (default: torch's choice)")
     ap.add_argument("--runs", type=int, default=10)
+    ap.add_argument("--int8", action="store_true", help="CPU: int8 Linear layers (scorer.int8)")
     args = ap.parse_args(argv)
     import torch
     if args.threads:
@@ -100,15 +105,17 @@ def main(argv=None) -> int:
           f"device {args.device} | threads {torch.get_num_threads()}")
     if args.arch:
         archs = ["lite", "e1a", "e2-frozen", "e2", "e3-frozen"] if args.arch == "all" else [args.arch]
-        scorers = [(a, lambda a=a: random_scorer(a, args.device)) for a in archs]
+        scorers = [(a, lambda a=a: random_scorer(a, args.device, args.int8)) for a in archs]
     else:
         from vdetect.streaming import load_config
         from vdetect.streaming.model_scorer import build_scorer
         cfg = load_config().scorer
         ck = args.checkpoint or cfg.get("checkpoint")
+        int8 = args.int8 or bool(cfg.get("int8", False))
         scorers = [("configured", lambda: build_scorer(ck, args.device,
                                                        acoustic_checkpoint=cfg.get("acoustic_checkpoint"),
-                                                       whisper_cache=cfg.get("whisper_cache")))]
+                                                       whisper_cache=cfg.get("whisper_cache"),
+                                                       int8=int8))]
     for name, make in scorers:
         s = make()
         if name == "configured":

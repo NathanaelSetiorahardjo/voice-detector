@@ -92,7 +92,9 @@ def load_scorer(cfg: dict, language: str) -> Scorer:
         try:
             return build_scorer(checkpoint=checkpoint, device=cfg.get("device"), language=language,
                                 acoustic_checkpoint=cfg.get("acoustic_checkpoint"),
-                                whisper_cache=cfg.get("whisper_cache"))
+                                whisper_cache=cfg.get("whisper_cache"),
+                                int8=bool(cfg.get("int8", False)),
+                                calibrate=bool(cfg.get("calibrate", True)))
         except FileNotFoundError as e:
             if if_missing != "dummy":
                 raise

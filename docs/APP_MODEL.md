@@ -43,6 +43,39 @@ Downloads on first start (keep them on D:, C: is nearly full): E2-frozen fetches
 `HF_HOME` (already `D:\whisper-cache\hf` on the dev laptop); E3 fetches Whisper small into
 `VDETECT_WHISPER_CACHE` (or set `scorer.whisper_cache`).
 
+## Calibrate on real Indonesian speech (do this before a demo)
+
+The models are trained on English ASVspoof audio. On Indonesian speech recorded with a phone or
+laptop mic, their raw scores drift up, so real voices can show as "likely synthetic" (seen on
+11 Dec: E2-frozen scored a real-sounding Indonesian clip 96/100). The locked design sets the
+threshold on the Common Voice ID **calibration** split at a target false-alarm rate. For the app:
+
+```
+py -3.10 scripts\calibrate_app.py --real D:\vd-data\cv_id_calib [--fake D:\vd-data\indo_fake_calib] --target-far 0.05
+```
+
+- `--real`: a folder of real speech files (any format ffmpeg reads) or a manifest.csv. Use the
+  Common Voice ID calibration split, or clips the team records for calibration with consent. At
+  least 20 files; 100-300 is better. **Never a test set** (hard rule 1).
+- `--fake` (optional): synthetic Indonesian clips (the indo_fake calibration part), only to report
+  how many fakes are still caught.
+- Every file goes through the app's own upload path. The script finds the logit offset at which at
+  most 5% of the real files land above the threshold, and writes `calibration.json` next to the
+  checkpoint (plus `calibration_files.csv` with every file's score before and after). The app
+  applies it on its next start, only to that exact checkpoint (checked by SHA-256); `/health` then
+  shows `"calibrated": true`. `--dry-run` reports without writing.
+- Expect a trade-off: fewer false alarms on real voices also means some fakes score lower. The
+  `--fake` numbers show how many.
+
+## Faster on a CPU-only laptop
+
+- `scorer.int8: true` in configs/app.yaml quantises the Linear layers to int8 (about 1.5x faster
+  XLS-R on the cloud CPU: E2-frozen 434 -> 280 ms per window). Scores change slightly, so run
+  `calibrate_app.py` again with int8 on (the calibration records it and the log warns on a mismatch).
+- The transcript is the slowest part with Whisper on CPU. With E1a/E2/E2-frozen (no Whisper inside
+  the scorer) use `transcriber.backend: faster` (faster-whisper, CTranslate2 int8) or `none`.
+  With E3/E4 keep `openai`, the same Whisper code as the features.
+
 ## Last resort: the laptop model (no Colab, no GPU)
 
 `scripts/train_lite.py` trains a small classic detector (LFCC + long-term spectrum statistics,
