@@ -183,3 +183,24 @@ def test_notebook_dry_run(tmp_path):
     out = drive / "results" / "eda"
     assert (out / "summary.csv").exists() and len(list(out.glob("fig0*.png"))) == 8
     assert (out / "commit.txt").read_text().strip()
+
+
+def test_attach_raw_meta_empty_selections():
+    """pandas >= 3.1 (Colab) raised TypeError when a masked write selected no rows: LA set present but
+    no LA file dropped, or no skipped files at all."""
+    files = pd.DataFrame({"path": ["LA_T_1.wav", "LA_T_2.wav", "c.wav"], "label": [1, 0, 0],
+                          "dataset": ["asvspoof2019_la", "asvspoof2019_la", "cv_id"],
+                          "set": ["asvspoof2019_la/train", "asvspoof2019_la/train", "cv_id/test"],
+                          "stem": ["LA_T_1", "LA_T_2", "c"]})
+    la = pd.DataFrame({"stem": ["LA_T_1", "LA_T_2"], "label": [1, 0], "speaker_id": ["s1", "s2"],
+                       "attack": ["A03", "bona fide"], "split": ["train", "train"]})
+    itw = pd.DataFrame({"stem": ["7"], "label": [1], "speaker_id": ["Speaker 7"]})
+    skipped = pd.DataFrame({"path": ["7.wav"], "reason": ["no speech detected"], "set": ["itw/test"],
+                            "kind": ["no speech detected"], "stem": ["7"]})
+    f, k = eda.attach_raw_meta(files, skipped, la, itw)
+    assert list(f["attack"]) == ["A03", "bona fide", "bona fide"]
+    assert k["label"].tolist() == [1.0] and k["speaker_id"].tolist() == ["Speaker 7"]
+    f, k = eda.attach_raw_meta(files, skipped.iloc[:0], la, itw)  # nothing dropped
+    assert len(k) == 0 and "label" in k
+    f, k = eda.attach_raw_meta(files, skipped, None, None)          # no raw zips
+    assert pd.isna(k["label"]).all() and list(f["attack"]) == ["spoof", "bona fide", "bona fide"]
