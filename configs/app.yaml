@@ -56,6 +56,8 @@ scorer:
   # E3/E4 only: the acoustic best.pt the fusion was trained on is picked from these by SHA-256
   acoustic_checkpoint: [checkpoints/E2/seed*/best.pt, checkpoints/E2-frozen/seed*/best.pt]
   if_missing: dummy         # none of the files above -> placeholder scores instead of a crash
+  calibrate: true           # apply calibration.json next to the checkpoint (scripts/calibrate_app.py)
+  int8: true                # CPU only (ignored on a GPU): int8 Linear layers, ~1.75x faster XLS-R on the laptop; re-calibrate after a change
   device: null              # null = cuda if available, else cpu
   whisper_cache: null       # E3/E4 Whisper weights folder; null = VDETECT_WHISPER_CACHE or default
 
@@ -65,7 +67,7 @@ scorer:
 #   faster : faster-whisper (latency reference only per docs/DECISIONS.md 2026-11-24)
 #   none   : no transcript
 transcriber:
-  backend: openai
+  backend: faster            # faster-whisper int8 on the CPU: ~0.7 s per 4 s chunk on the laptop (openai-whisper base: ~5 s)
   model: base               # base fits the CPU laptop; small needs a GPU (docs/EXPERIMENTS.md)
-  device: null
+  device: cpu               # keep faster-whisper off CUDA: no cuDNN needed on the demo laptop
   max_tokens: 96

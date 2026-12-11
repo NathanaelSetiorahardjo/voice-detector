@@ -25,7 +25,11 @@ What each file is, is read from the file itself, not from its name:
   lite                         .npz from scripts/train_lite.py: cheap spectral features + a small
                                classifier, trained on a laptop CPU. The last-resort detector.
 
-Every model outputs a logit (higher = spoof); the app gets sigmoid(logit) in [0, 1].
+Every model outputs a logit (higher = spoof); the app gets sigmoid((logit - offset) / temperature)
+in [0, 1]. offset/temperature come from calibration.json next to the checkpoint, written by
+scripts/calibrate_app.py on real speech of the demo language (none = offset 0, temperature 1). It
+records the checkpoint's SHA-256 and is ignored for any other file.
+int8: true (configs/app.yaml) quantises the Linear layers to int8 on CPU (faster; re-calibrate).
 Relative paths are relative to the repository root, so the same config works from any folder.
 The layout mirrors Drive's voice-detector-data/checkpoints/<experiment>/seed<N>/best.pt, so a
 folder downloaded from Drive is dropped into checkpoints/ as it is.
@@ -44,6 +48,59 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def _sigmoid(x: float) -> float:
     return float(1.0 / (1.0 + np.exp(-np.clip(x, -60.0, 60.0))))
+
+
+CALIBRATION_FILE = "calibration.json"
+
+
+def load_calibration(ckpt: Path) -> dict | None:
+    """calibration.json next to `ckpt`, if it was made for this exact file (SHA-256)."""
+    import json
+    p = Path(ckpt).parent / CALIBRATION_FILE
+    if not p.is_file():
+        return None
+    cal = json.loads(p.read_text(encoding="utf-8"))
+    if cal.get("checkpoint_sha256") != sha256(ckpt):
+        log.warning("scorer: %s was made for another checkpoint; not applied", p)
+        return None
+    if not float(cal.get("temperature", 1.0)) > 0:
+        raise ValueError(f"{p}: temperature must be > 0")
+    return cal
+
+
+class _Calibrated:
+    """score = sigmoid((logit - offset) / temperature); subclasses define logit(window)."""
+
+    calibration: dict | None = None
+
+    def set_calibration(self, cal: dict | None) -> None:
+        self.calibration = cal
+        self._off = float(cal.get("logit_offset", 0.0)) if cal else 0.0
+        self._temp = float(cal.get("temperature", 1.0)) if cal else 1.0
+
+    def prob(self, logit: float) -> float:
+        if self.calibration is None:
+            return _sigmoid(logit)
+        return _sigmoid((logit - self._off) / self._temp)
+
+    def score(self, window: np.ndarray) -> float:
+        return self.prob(self.logit(window))
+
+    def _cal_info(self) -> dict:
+        if not self.calibration:
+            return {"calibrated": False}
+        c = self.calibration
+        return {"calibrated": True, "logit_offset": c.get("logit_offset"),
+                "temperature": c.get("temperature", 1.0), "target_far": c.get("target_far"),
+                "calibrated_on": c.get("real_source")}
+
+
+def quantize_int8(model):
+    """Dynamic int8 quantisation of every nn.Linear (CPU inference only)."""
+    import torch
+    from torch import nn
+    q = getattr(torch, "ao", torch).quantization.quantize_dynamic
+    return q(model, {nn.Linear}, dtype=torch.qint8)
 
 
 def resolve_path(p: str | Path) -> Path:
@@ -120,10 +177,11 @@ class _TorchWindowModel:
         return out.cpu().numpy()
 
 
-class AcousticScorer:
+class AcousticScorer(_Calibrated):
     """E1a / E1a-phone (log-spec LCNN) or E2 / E2-phone / E2-frozen (XLS-R + AASIST) best.pt."""
 
-    def __init__(self, path: Path, device: str | None = None, ck: dict | None = None, model=None):
+    def __init__(self, path: Path, device: str | None = None, ck: dict | None = None, model=None,
+                 int8: bool = False):
         ck = ck if ck is not None else _torch_load(path)
         cfg = ck["config"]
         if model is None:
@@ -131,6 +189,9 @@ class AcousticScorer:
             model = build_model(cfg["model"], for_checkpoint=True)
             model.load_state_dict(ck["model"])
         self.device = _device(device)
+        self.int8 = bool(int8) and self.device == "cpu"
+        if self.int8:
+            model = quantize_int8(model.eval())
         self.net = _TorchWindowModel(model, self.device, cfg.get("train", {}).get("amp"))
         self.kind, self.path = "acoustic", Path(path)
         self.experiment = cfg.get("experiment") or cfg["model"]["name"]
@@ -140,20 +201,17 @@ class AcousticScorer:
     def logit(self, window: np.ndarray) -> float:
         return float(self.net.logits(window[None])[0])
 
-    def score(self, window: np.ndarray) -> float:
-        return _sigmoid(self.logit(window))
-
     def info(self) -> dict:
         return {"kind": self.kind, "experiment": self.experiment, "checkpoint": str(self.path),
-                "device": self.device, **self.meta}
+                "device": self.device, "int8": self.int8, **self.meta, **self._cal_info()}
 
 
-class FusionScorer:
+class FusionScorer(_Calibrated):
     """E3 / E4 / control fusion head on a frozen acoustic model (+ frozen Whisper features)."""
 
     def __init__(self, path: Path, device: str | None = None, language: str = "id",
                  acoustic_checkpoint=None, ck: dict | None = None, featurizer=None,
-                 embedder=None, whisper_cache: str | None = None):
+                 embedder=None, whisper_cache: str | None = None, int8: bool = False):
         from vdetect.fusion.mlp import build_fusion
         ck = ck if ck is not None else _torch_load(path)
         self.head, self.fcfg = build_fusion(ck)
@@ -165,8 +223,11 @@ class FusionScorer:
                      "dev_eer_file": (ck.get("dev") or {}).get("eer_file"),
                      "acoustic": self.fcfg.get("acoustic"), "whisper": self.fcfg.get("whisper")}
         self.embedder = embedder
+        self.int8 = bool(int8) and self.device == "cpu"
         if "e2" in self.blocks and embedder is None:
             self.embedder = self._load_acoustic(acoustic_checkpoint)
+            if self.int8:  # the XLS-R front-end is most of the acoustic cost
+                self.embedder.model = quantize_int8(self.embedder.model)
         self.featurizer = featurizer
         if {"enc", "dec"} & set(self.blocks) and featurizer is None:
             from vdetect.asr.whisper_features import WhisperFeaturizer
@@ -216,12 +277,13 @@ class FusionScorer:
             lg = self.head(torch.from_numpy(z).to(self.device)).float().cpu().numpy()[0]
         return float(lg), text
 
-    def score(self, window: np.ndarray) -> float:
-        return _sigmoid(self.logit_and_text(window)[0])
+    def logit(self, window: np.ndarray) -> float:
+        return self.logit_and_text(window)[0]
 
     def info(self) -> dict:
         return {"kind": self.kind, "experiment": self.experiment, "checkpoint": str(self.path),
-                "blocks": self.blocks, "device": self.device, **self.meta}
+                "blocks": self.blocks, "device": self.device, "int8": self.int8, **self.meta,
+                **self._cal_info()}
 
 
 class FusionTextScorer(FusionScorer):
@@ -230,10 +292,10 @@ class FusionTextScorer(FusionScorer):
 
     def score_with_text(self, window: np.ndarray) -> tuple[float, str]:
         lg, text = self.logit_and_text(window)
-        return _sigmoid(lg), text
+        return self.prob(lg), text
 
 
-class LiteScorer:
+class LiteScorer(_Calibrated):
     """scripts/train_lite.py model: numpy only, ~ms per window on any CPU."""
 
     def __init__(self, path: Path):
@@ -242,29 +304,41 @@ class LiteScorer:
         self.kind, self.path, self.device = "lite", Path(path), "cpu"
         self.experiment = "lite"
 
-    def score(self, window: np.ndarray) -> float:
-        return _sigmoid(self.model.logit(window))
+    def logit(self, window: np.ndarray) -> float:
+        return self.model.logit(window)
 
     def info(self) -> dict:
         return {"kind": self.kind, "experiment": self.experiment, "checkpoint": str(self.path),
-                "device": "cpu", **self.model.meta_summary()}
+                "device": "cpu", **self.model.meta_summary(), **self._cal_info()}
 
 
 def load_one(path: Path, device: str | None = None, language: str = "id",
-             acoustic_checkpoint=None, whisper_cache: str | None = None):
+             acoustic_checkpoint=None, whisper_cache: str | None = None, int8: bool = False,
+             calibrate: bool = True):
     kind = checkpoint_kind(path) if path.suffix == ".npz" else None
     if kind == "lite":
-        return LiteScorer(path)
-    ck = _torch_load(path)
-    kind = checkpoint_kind(path, ck)
-    if kind == "acoustic":
-        return AcousticScorer(path, device, ck=ck)
-    cls = FusionTextScorer if "dec" in ck["config"]["fusion"]["blocks"] else FusionScorer
-    return cls(path, device, language, acoustic_checkpoint, ck=ck, whisper_cache=whisper_cache)
+        scorer = LiteScorer(path)
+    else:
+        ck = _torch_load(path)
+        kind = checkpoint_kind(path, ck)
+        if kind == "acoustic":
+            scorer = AcousticScorer(path, device, ck=ck, int8=int8)
+        else:
+            cls = FusionTextScorer if "dec" in ck["config"]["fusion"]["blocks"] else FusionScorer
+            scorer = cls(path, device, language, acoustic_checkpoint, ck=ck,
+                         whisper_cache=whisper_cache, int8=int8)
+    cal = load_calibration(path) if calibrate else None
+    if cal and bool(cal.get("int8", False)) != bool(getattr(scorer, "int8", False)):
+        log.warning("scorer: calibration.json was made with int8=%s, the model now runs with "
+                    "int8=%s; re-run scripts/calibrate_app.py", cal.get("int8", False),
+                    getattr(scorer, "int8", False))
+    scorer.set_calibration(cal)
+    return scorer
 
 
 def build_scorer(checkpoint, device: str | None = None, language: str = "id",
-                 acoustic_checkpoint=None, whisper_cache: str | None = None):
+                 acoustic_checkpoint=None, whisper_cache: str | None = None, int8: bool = False,
+                 calibrate: bool = True):
     """Factory for configs/app.yaml (scorer.kind: model). `checkpoint` is one path or a list in
     preference order: missing files are skipped, a file that fails to load is logged and
     skipped, the first one that loads is used. Raises FileNotFoundError if none loads."""
@@ -274,7 +348,8 @@ def build_scorer(checkpoint, device: str | None = None, language: str = "id",
             tried.append(f"{p}: missing")
             continue
         try:
-            scorer = load_one(p, device, language, acoustic_checkpoint, whisper_cache)
+            scorer = load_one(p, device, language, acoustic_checkpoint, whisper_cache, int8,
+                              calibrate)
         except Exception as e:  # noqa: BLE001 - fall through to the next candidate, loudly
             log.warning("scorer: %s did not load, trying the next one: %s", p, e)
             tried.append(f"{p}: {type(e).__name__}: {e}")
