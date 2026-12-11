@@ -211,21 +211,28 @@ def itw_raw_meta(itw_zip: Path) -> pd.DataFrame:
 def attach_raw_meta(files, skipped, la: pd.DataFrame | None, itw: pd.DataFrame | None):
     """Adds 'attack' to files, and label/speaker_id (from the raw metadata) to the dropped files."""
     files = files.copy()
-    files["attack"] = np.where(files["label"] == 1, "spoof", "bona fide")
+    attack = np.where(files["label"] == 1, "spoof", "bona fide").astype(object)
     for ds, kind in SPOOF_KIND.items():
-        files.loc[(files["dataset"] == ds) & (files["label"] == 1), "attack"] = kind
+        attack = np.where((files["dataset"] == ds) & (files["label"] == 1), kind, attack)
     if la is not None:
-        is_la = files["set"].str.startswith("asvspoof2019_la/")
-        files.loc[is_la, "attack"] = files.loc[is_la, "stem"].map(la.set_index("stem")["attack"]).fillna("unknown")
+        is_la = files["set"].str.startswith("asvspoof2019_la/").to_numpy()
+        sys_of = files["stem"].map(la.drop_duplicates("stem").set_index("stem")["attack"]).fillna("unknown")
+        attack = np.where(is_la, sys_of.astype(str).to_numpy(), attack)
+    files["attack"] = pd.Series(attack, index=files.index, dtype=object)
     skipped = skipped.copy()
-    skipped["label"], skipped["speaker_id"] = np.nan, ""
+    # Whole-column assignment only: a masked .loc write of an empty selection into a float column
+    # raises TypeError on pandas >= 3.1 (Colab), so build both columns as lists and assign once.
+    label, speaker = [np.nan] * len(skipped), [""] * len(skipped)
     for prefix, meta in (("asvspoof2019_la/", la), ("itw/", itw)):
-        if meta is None or not len(skipped):
+        if meta is None:
             continue
-        m = skipped["set"].str.startswith(prefix)
         idx = meta.drop_duplicates("stem").set_index("stem")
-        skipped.loc[m, "label"] = skipped.loc[m, "stem"].map(idx["label"])
-        skipped.loc[m, "speaker_id"] = skipped.loc[m, "stem"].map(idx["speaker_id"]).fillna("")
+        lab, spk = idx["label"].to_dict(), idx["speaker_id"].to_dict()
+        for i, (s, st) in enumerate(zip(skipped["set"], skipped["stem"])):
+            if str(s).startswith(prefix) and st in lab:
+                label[i], speaker[i] = float(lab[st]), str(spk[st])
+    skipped["label"] = pd.Series(label, index=skipped.index, dtype="float64")
+    skipped["speaker_id"] = pd.Series(speaker, index=skipped.index, dtype=object)
     return files, skipped
 
 
