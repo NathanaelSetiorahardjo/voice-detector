@@ -6,8 +6,10 @@ per-window scores, a running verdict and a transcript.
 
 - Code: `app/backend/` (HTTP/WebSocket layer), `src/vdetect/streaming/` (windows, scorer,
   transcript, verdict), settings in `configs/app.yaml`.
-- Until the trained model is plugged in, the server uses a **dummy scorer**: its scores mean
-  nothing, and every response carries the warning `dummy_scorer`.
+- The scorer is the first trained checkpoint found in `checkpoints/` (E3, E2, E2-frozen, E1a,
+  or the laptop-trained `lite` model); see [docs/APP_MODEL.md](../../docs/APP_MODEL.md). With
+  none there, it falls back to a **dummy scorer**: its scores mean nothing, and every response
+  carries the warning `dummy_scorer`.
 
 ## Run it
 
@@ -40,7 +42,8 @@ Useful settings (`configs/app.yaml`, or point env `VDETECT_APP_CONFIG` at a copy
 | `max_upload_mb`, `max_duration_sec` | 25, 300 | upload limits |
 
 Env vars: `VDETECT_CORS_ORIGINS` (default `*`, comma-separated list for the frontend's origin),
-`VDETECT_LOG_LEVEL` (default `INFO`), `VDETECT_SCORER_CKPT` (model checkpoint path).
+`VDETECT_LOG_LEVEL` (default `INFO`), `VDETECT_SCORER_CKPT` (one model checkpoint path; overrides
+the `scorer.checkpoint` list).
 
 ## Scores and bands
 
@@ -220,16 +223,20 @@ python scripts/bench_backend_latency.py --wav data/test_clip.wav --whisper small
 
 ## Plugging in the trained model
 
-See the docstring of `src/vdetect/streaming/scorer.py`. In short: write
-`build_scorer(checkpoint, device, language)` that returns an object with
+Drop the `best.pt` from Drive into `checkpoints/<experiment>/seed0/` and restart: the steps, the
+preference order, the laptop-only fallback model and CPU timings are in
+[docs/APP_MODEL.md](../../docs/APP_MODEL.md). `GET /health` → `"model"` says which one is loaded.
+
+Any other model: write `build_scorer(checkpoint, device, language)` that returns an object with
 `score(window) -> float` in [0, 1] (window = 64000 float32 samples, 16 kHz, -23 LUFS), then set
-`scorer: {kind: factory, factory: "module:build_scorer", checkpoint: ...}` in configs/app.yaml.
-If the model already runs Whisper, also give it `score_with_text(window) -> (score, text)` and
-set `transcriber.backend: scorer`, so Whisper runs once per window instead of twice.
+`scorer: {kind: factory, factory: "module:build_scorer", checkpoint: ...}` in configs/app.yaml
+(see the docstring of `src/vdetect/streaming/scorer.py`). If the model already runs Whisper, also
+give it `score_with_text(window) -> (score, text)` and set `transcriber.backend: scorer`, so
+Whisper runs once per window instead of twice (the E4 fusion scorer does this).
 
 ## Known limits
 
-- Scores are placeholders until the real model is plugged in.
+- Scores are placeholders while no checkpoint is in `checkpoints/` (warning `dummy_scorer`).
 - `threshold` and the `too_noisy` cutoff are uncalibrated.
 - One request is processed at a time (models are shared behind a lock); fine for a demo,
   not for many users.

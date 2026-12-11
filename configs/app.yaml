@@ -35,15 +35,29 @@ preprocess:
   vad_threshold: 0.5        # silero-vad, same as data preprocessing
   vad_speech_pad_ms: 30
 
-# Spoof scorer. "dummy" returns placeholder scores (NOT a detector) and every response then
-# carries the warning "dummy_scorer". "factory" calls `factory` ("module:function") with
-# (checkpoint=..., device=..., language=...) and uses the Scorer it returns; see
-# src/vdetect/streaming/scorer.py. Checkpoints live outside git (Drive / checkpoints/).
+# Spoof scorer (docs/APP_MODEL.md).
+#   model   : a trained checkpoint of this repo (vdetect.streaming.model_scorer). `checkpoint` is a
+#             list in preference order: the first file that exists and loads is used, so dropping
+#             a better best.pt into checkpoints/ upgrades the app without editing this file.
+#             Relative paths are from the repo root. Env var VDETECT_SCORER_CKPT overrides the list.
+#   dummy   : placeholder scores (NOT a detector); every response carries the warning "dummy_scorer".
+#   factory : any other model: "module:function" called with (checkpoint=, device=, language=).
+# Checkpoints never go into git (CLAUDE.md rule 6): checkpoints/ is git-ignored.
 scorer:
-  kind: dummy               # dummy | factory
-  factory: null             # e.g. "vdetect.fusion.app_scorer:build_scorer"
-  checkpoint: null          # or env var VDETECT_SCORER_CKPT
+  kind: model
+  checkpoint:                          # same layout as Drive voice-detector-data/checkpoints/
+    - checkpoints/E3/seed*/best.pt         # E3 fusion on E2 (notebook 04)
+    - checkpoints/E3-frozen/seed*/best.pt  # E3 fusion on E2-frozen (notebook 04)
+    - checkpoints/E2/seed*/best.pt         # E2 (notebook 03, A100)
+    - checkpoints/E2-frozen/seed*/best.pt  # E2-frozen (notebook 03t, T4): XLS-R from Hugging Face
+    - checkpoints/E1a-phone/seed*/best.pt  # E1a-phone (notebook 02)
+    - checkpoints/E1a/seed*/best.pt        # E1a (notebook 02)
+    - checkpoints/lite/lite.npz            # laptop-trained last resort (scripts/train_lite.py)
+  # E3/E4 only: the acoustic best.pt the fusion was trained on is picked from these by SHA-256
+  acoustic_checkpoint: [checkpoints/E2/seed*/best.pt, checkpoints/E2-frozen/seed*/best.pt]
+  if_missing: dummy         # none of the files above -> placeholder scores instead of a crash
   device: null              # null = cuda if available, else cpu
+  whisper_cache: null       # E3/E4 Whisper weights folder; null = VDETECT_WHISPER_CACHE or default
 
 # Transcript source.
 #   openai : openai-whisper through vdetect.asr.whisper_features (same code as the features)

@@ -7,6 +7,8 @@ export const id = {
   mockBanner: 'Mode contoh: ini data tiruan, bukan hasil deteksi sungguhan.',
   dummyBanner: 'Model sementara: skor di bawah ini belum bermakna.',
   privacy: 'Audio dianalisis dan tidak disimpan.',
+  modelLine: 'Model deteksi:',
+  modelLite: 'dasar ringan',
   langToggleLabel: 'Bahasa antarmuka',
   backHome: 'Kembali ke beranda',
 
@@ -158,6 +160,8 @@ export const en: Record<Key, string> = {
   mockBanner: 'Mock mode: sample data, not a real detection result.',
   dummyBanner: 'Placeholder model: the scores below do not mean anything yet.',
   privacy: 'Your audio is analysed and not stored.',
+  modelLine: 'Detection model:',
+  modelLite: 'lightweight baseline',
   langToggleLabel: 'Interface language',
   backHome: 'Back to home',
 
