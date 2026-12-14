@@ -7,10 +7,11 @@ Catches notebook errors before someone spends GPU compute units on them. It buil
     layouts, filled with a few dozen seconds of synthetic voiced audio; no real data is used)
   - a fake `google.colab` package (drive.mount / flush_and_unmount / runtime.unassign are no-ops)
   - a clone of this repo (working tree included, so uncommitted changes are tested)
-then executes colab_setup.ipynb, 01_data_prep.ipynb, 02_first_experiments.ipynb and 03_xlsr_aasist.ipynb
-in a real Jupyter kernel, with "/content" pointing at the work dir. 02 runs twice: 2 epochs, then 3
+then executes colab_setup.ipynb, 01_data_prep.ipynb, 02_first_experiments.ipynb, 03_xlsr_aasist.ipynb,
+03t_xlsr_aasist_frozen_t4.ipynb and 04_fusion_e3_e4.ipynb (3 times: on E2, re-run, on E2-frozen
+without E4) in a real Jupyter kernel, with "/content" pointing at the work dir. 02 runs twice: 2 epochs, then 3
 epochs, so the second run exercises every resume/skip path (feature shards, --resume, finished scores).
-03 runs twice with the same epochs: the second run must skip finished (slimmed) runs and scores.
+03 and 03t run twice with the same epochs: the second run must skip finished runs and scores.
 
 What it changes in the notebooks while running (and only then): pip/apt lines are skipped (use a
 venv that already has requirements.txt + nbclient + ipykernel), the GPU check is bypassed on a CPU
@@ -151,7 +152,8 @@ if os.environ.get("VDETECT_DRY_RUN_RANDOM_WHISPER"):
 # Same for the XLS-R front-end of E2: a tiny RANDOM wav2vec2 instead of the 1.2 GB download.
 if os.environ.get("VDETECT_DRY_RUN_RANDOM_XLSR"):
     import transformers
-    _TINY = dict(hidden_size=32, num_hidden_layers=2, num_attention_heads=2, intermediate_size=64,
+    # 12 layers: configs/e2f_xlsr_aasist_frozen_t4.yaml keeps the first 12 (still tiny: width 32)
+    _TINY = dict(hidden_size=32, num_hidden_layers=12, num_attention_heads=2, intermediate_size=64,
                  conv_dim=[32] * 7, do_stable_layer_norm=True, feat_extract_norm="layer",
                  conv_bias=True)
 
@@ -282,11 +284,26 @@ def main(argv=None) -> int:
         (nbs / "03_xlsr_aasist.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 2"),
                                               ("BENCH_RUNS = 20", "BENCH_RUNS = 2"), seeds03],
          "03_xlsr_aasist_run2_rerun"),
+        (nbs / "03t_xlsr_aasist_frozen_t4.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 2")],
+         "03t_frozen_t4_run1"),
+        (nbs / "03t_xlsr_aasist_frozen_t4.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 2")],
+         "03t_frozen_t4_run2_rerun"),
+        # 04 on E2 ("auto" picks it: finished in 03), reusing 02's Whisper features; a re-run must skip
+        (nbs / "04_fusion_e3_e4.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 3"), seeds03],
+         "04_fusion_run1"),
+        (nbs / "04_fusion_e3_e4.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 3"), seeds03],
+         "04_fusion_run2_rerun"),
+        # 04 on E2-frozen (03t ran 2 of 8 epochs, so "unfinished": allow it), without E4
+        (nbs / "04_fusion_e3_e4.ipynb", cpu + [("EPOCHS = None", "EPOCHS = 3"), seeds03,
+                                               ('ACOUSTIC = "auto"', 'ACOUSTIC = "E2-frozen"'),
+                                               ("REQUIRE_FINISHED = True", "REQUIRE_FINISHED = False"),
+                                               ("RUN_E4 = True", "RUN_E4 = False")],
+         "04_fusion_frozen_no_e4"),
     ]
     ok = True
     for path, subs, tag in steps:
         print(f"running {tag} ...", flush=True)
-        if path.name.startswith("03_"):  # set before the kernel starts: its sitecustomize reads it
+        if path.name.startswith(("03", "04")):  # set before the kernel starts: its sitecustomize reads it
             os.environ["VDETECT_DRY_RUN_RANDOM_XLSR"] = "1"
         try:
             sec = run_notebook(path, content, subs, out_dir, tag)
@@ -356,7 +373,7 @@ def check_outputs(drive_root: Path, out_dir: Path) -> bool:
     e2 = sorted((drive_root / "results").glob("E2*_itw_*.json"))
     if len(e2) < 6:
         problems.append(f"only {len(e2)} E2 score files: {[p.name for p in e2]}")
-    if len(list((drive_root / "results").glob("E2*_laeval_clean_*.json"))) != 2:
+    if not all(list((drive_root / "results").glob(f"{n}_s0_laeval_clean_*.json")) for n in ("E2", "E2-phone")):
         problems.append("E2 / E2-phone LA eval scores missing")
     if not list((drive_root / "results").glob("latency_e2_*.txt")):
         problems.append("E2 latency result missing")
@@ -366,6 +383,50 @@ def check_outputs(drive_root: Path, out_dir: Path) -> bool:
     for want in ("already finished", "already scored", "already measured", "runtime.unassign()"):
         if want not in text:
             problems.append(f"second 03 run never printed {want!r}")
+    d = drive_root / "checkpoints" / "E2-frozen" / "seed0"
+    lines = (d / "metrics.jsonl").read_text().splitlines() if (d / "metrics.jsonl").exists() else []
+    if [json.loads(x)["epoch"] for x in lines] != [0, 1]:
+        problems.append(f"E2-frozen: expected epochs [0, 1] logged once each, got {len(lines)} lines")
+    elif any(k.startswith("ssl.") for k in torch.load(d / "best.pt", weights_only=False)["model"]):
+        problems.append("E2-frozen best.pt holds the frozen XLS-R weights (should be AASIST only)")
+    for set_tag in ("itw", "laeval"):
+        if not list((drive_root / "results").glob(f"E2-frozen_s0_{set_tag}_clean_*.json")):
+            problems.append(f"E2-frozen {set_tag} score missing")
+    run1 = nbformat.read(out_dir / "03t_frozen_t4_run1.ipynb", as_version=4)
+    if "min per epoch" not in "\n".join(o.get("text", "") for c in run1.cells if c.cell_type == "code"
+                                         for o in c.get("outputs", [])):
+        problems.append("03t speed check printed no estimate")
+    run2 = nbformat.read(out_dir / "03t_frozen_t4_run2_rerun.ipynb", as_version=4)
+    text = "\n".join(o.get("text", "") for c in run2.cells if c.cell_type == "code"
+                     for o in c.get("outputs", []))
+    for want in ("resumed from", "already scored", "runtime.unassign()"):
+        if want not in text:
+            problems.append(f"second 03t run never printed {want!r}")
+    res = drive_root / "results"
+    for name in ("E2-mlp", "E3", "E4", "E2-frozen-mlp", "E3-frozen"):
+        for set_tag in ("itw", "laeval"):
+            got = list(res.glob(f"{name}_s0_{set_tag}_clean_*.json"))
+            if not got or "eer_file" not in json.loads(got[0].read_text()):
+                problems.append(f"{name} {set_tag} fusion score missing")
+    if list(res.glob("E4-frozen_*")):
+        problems.append("E4-frozen was run although RUN_E4 = False")
+    for name in ("E3", "E3-frozen"):
+        d = drive_root / "checkpoints" / name / "seed0"
+        lines = (d / "metrics.jsonl").read_text().splitlines() if (d / "metrics.jsonl").exists() else []
+        if [json.loads(x)["epoch"] for x in lines] != [0, 1, 2]:
+            problems.append(f"{name}: expected epochs [0, 1, 2] logged once each, got {len(lines)} lines")
+    for split in ("asvspoof2019_la/dev", "asvspoof2019_la/eval", "itw/test"):
+        for a in ("E2", "E2-frozen"):
+            if not (drive_root / "features" / "acoustic-emb" / a / "seed0" / split / "meta.json").exists():
+                problems.append(f"acoustic embeddings {a} {split} missing")
+    run2 = nbformat.read(out_dir / "04_fusion_run2_rerun.ipynb", as_version=4)
+    text = "\n".join(o.get("text", "") for c in run2.cells if c.cell_type == "code"
+                     for o in c.get("outputs", []))
+    for want in ("already finished", "already scored", "embeddings already on Drive", "runtime.unassign()"):
+        if want not in text:
+            problems.append(f"second 04 run never printed {want!r}")
+    if "extract_whisper_features.py" in text:
+        problems.append("second 04 run re-extracted Whisper features")
     for p in problems:
         print("  PROBLEM:", p)
     return not problems

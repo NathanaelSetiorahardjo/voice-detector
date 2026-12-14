@@ -83,10 +83,13 @@ def _fir(x: np.ndarray, b: np.ndarray) -> np.ndarray:
 def lnl_convolutive(x, r, p: RawBoostParams, fs=SR):
     y = np.zeros_like(x)
     minG, maxG = p.minG, p.maxG
+    xp = x
     for i in range(p.N_f):
         if i == 1:  # higher-order (non-linear) terms are attenuated
             minG, maxG = p.minG - p.minBiasLinNonLin, p.maxG - p.maxBiasLinNonLin
-        y = y + _fir(np.power(x, i + 1), _notch_coeffs(r, p, minG, maxG, fs))
+        if i:
+            xp = xp * x  # x^(i+1) by repeated product: np.power(x, k) was ~40% of RawBoost's time
+        y += _fir(xp, _notch_coeffs(r, p, minG, maxG, fs))
     return _norm(y - y.mean(), always=False)
 
 

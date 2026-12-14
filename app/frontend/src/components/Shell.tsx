@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BACKEND } from '../api/client';
+import { BACKEND, fetchModel, type ModelInfo } from '../api/client';
 import { useLang, useT } from '../i18n';
 import { IconInfo, IconLock, IconMoon, IconSun } from './icons';
 
@@ -90,6 +90,24 @@ export function PrivacyLine() {
   );
 }
 
+/** Which trained model the server loaded (GET /health); hidden in mock mode and on placeholder scores. */
+export function ModelLine() {
+  const t = useT();
+  const [model, setModel] = useState<ModelInfo | null>(null);
+  useEffect(() => {
+    const ac = new AbortController();
+    fetchModel(ac.signal).then(setModel);
+    return () => ac.abort();
+  }, []);
+  if (!model) return null;
+  const name = model.kind === 'lite' ? t('modelLite') : model.experiment;
+  return (
+    <p className="model-line">
+      {t('modelLine')} <span>{name}</span>
+    </p>
+  );
+}
+
 export function MockBanner() {
   const t = useT();
   if (BACKEND !== 'mock') return null;
@@ -149,6 +167,7 @@ export function AppShell({ children, onHome }: { children: ReactNode; onHome: ()
       </header>
       <main className="main">
         <PrivacyLine />
+        <ModelLine />
         <MockBanner />
         {children}
       </main>

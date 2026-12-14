@@ -160,3 +160,93 @@ def test_train_and_score_scripts_with_e2_config(tmp_path):
     res = json.loads(csv.with_suffix(".json").read_text())
     assert res["experiment"] == "E2" and res["n_files"] == 6 and 0 <= res["eer_file"] <= 1
     assert np.isfinite(__import__("pandas").read_csv(csv)["score"]).all()
+
+
+# ------------------------------------------------------------------ E2-frozen (T4 variant)
+
+def test_frozen_ssl_trains_only_aasist_and_keeps_ssl_in_eval():
+    m = tiny(freeze_ssl=True, ssl_layers=1).train()
+    assert len(m.ssl.encoder.layers) == 1
+    assert not m.ssl.training and m.backend.training
+    assert not any(p.requires_grad for p in m.ssl.parameters())
+    x, y = torch.randn(4, 2 * SR) * 0.1, torch.tensor([0.0, 1.0, 0.0, 1.0])
+    torch.nn.functional.binary_cross_entropy_with_logits(m(x), y).backward()
+    assert all(p.grad is None for p in m.ssl.parameters())
+    assert m.backend.out_layer.weight.grad is not None
+
+
+def test_ssl_layers_out_of_range():
+    with pytest.raises(ValueError, match="ssl_layers"):
+        tiny(ssl_layers=3)  # TINY has 2 layers
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_frozen_fp16_autocast_train_step_on_cpu(dtype):
+    """The T4 path (fp16 autocast + GradScaler) run on CPU, so a half-precision bug shows up
+    here and not on Colab (lesson of the Whisper fp16 crash)."""
+    m = tiny(freeze_ssl=True).train()
+    opt = torch.optim.Adam([p for p in m.parameters() if p.requires_grad], lr=1e-3)
+    scaler = torch.amp.GradScaler("cpu")
+    x, y = torch.randn(4, 4 * SR) * 0.1, torch.tensor([0.0, 1.0, 0.0, 1.0])
+    with torch.autocast("cpu", dtype=dtype):
+        feats = m.features(x)
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(m.backend(feats).float(), y)
+    assert feats.dtype == torch.float32 and torch.isfinite(feats).all()
+    scaler.scale(loss).backward()
+    scaler.step(opt)
+    scaler.update()
+    assert torch.isfinite(loss)
+    assert all(p.dtype == torch.float32 for p in m.parameters())
+    assert all(torch.isfinite(p).all() for p in m.backend.parameters())
+
+
+def test_frozen_state_dict_holds_only_aasist_and_round_trips():
+    m = tiny(freeze_ssl=True).eval()
+    sd = m.state_dict()
+    assert sd and not any(k.startswith("ssl.") for k in sd)
+    m2 = tiny(freeze_ssl=True).eval()  # same seed -> same "pretrained" (random tiny) front-end
+    torch.manual_seed(1)
+    for p in m2.backend.parameters():
+        p.data.normal_()
+    m2.load_state_dict(sd)
+    x = torch.randn(2, 2 * SR) * 0.1
+    with torch.no_grad():
+        assert torch.allclose(m(x), m2(x))
+    with pytest.raises(RuntimeError, match="does not match"):
+        m2.load_state_dict({k: v for k, v in sd.items() if not k.startswith("backend.out_layer")})
+
+
+def test_build_model_for_checkpoint_keeps_pretrained_when_frozen():
+    m = build_model({"name": "xlsr_aasist", "ssl_config": TINY, "freeze_ssl": True},
+                    for_checkpoint=True)
+    assert m.freeze_ssl
+
+
+def test_train_and_score_scripts_with_frozen_t4_config(tmp_path):
+    """configs/e2f_xlsr_aasist_frozen_t4.yaml end to end (DEV subset, small checkpoints, resume)."""
+    cfg = yaml.safe_load((REPO / "configs" / "e2f_xlsr_aasist_frozen_t4.yaml").read_text())
+    m = cfg["model"]
+    assert m["freeze_ssl"] and m["ssl_layers"] == 12 and cfg["train"]["amp"] == "fp16"
+    m["ssl_config"], m["ssl_layers"] = TINY, 1
+    cfg["data"]["dev_max_files"] = 4
+    cfg["train"].update(batch_size=4, eval_batch_size=8, num_workers=0)
+    p = tmp_path / "e2f_tiny.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    root = tmp_path / "data"
+    make_split(root / "asvspoof2019_la" / "train", n=8)
+    make_split(root / "asvspoof2019_la" / "dev", n=8, seed=1)
+    test = make_split(root / "itw" / "test", n=6, seed=2)
+    out = tmp_path / "ckpt"
+    args = [str(p), "--seed", "0", "--out", str(out), "--data-root", str(root)]
+    assert _run_script("train", args + ["--epochs", "1"]) == 0
+    sub = __import__("pandas").read_csv(out / "dev_subset.csv")
+    assert len(sub) == 4 and set(sub["label"]) == {0, 1}
+    last = torch.load(out / "last.pt", weights_only=False)
+    assert not any(k.startswith("ssl.") for k in last["model"])  # small checkpoint
+    assert _run_script("train", args + ["--epochs", "2", "--resume"]) == 0
+    lines = (out / "metrics.jsonl").read_text().splitlines()
+    assert [json.loads(x)["epoch"] for x in lines] == [0, 1]
+    csv = tmp_path / "res" / "E2-frozen_itw.csv"
+    assert _run_script("score", [str(out / "best.pt"), str(test), str(csv), "--num-workers", "0"]) == 0
+    res = json.loads(csv.with_suffix(".json").read_text())
+    assert res["experiment"] == "E2-frozen" and res["n_files"] == 6 and 0 <= res["eer_file"] <= 1

@@ -10,6 +10,7 @@ soundfile
 librosa
 pyyaml
 pandas
+matplotlib
 tqdm
 pytest
 silero-vad

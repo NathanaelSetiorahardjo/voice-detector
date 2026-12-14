@@ -243,14 +243,26 @@ class XLSRAASIST(nn.Module):
     Hugging Face feature extractor has do_normalize=True); it also makes the score independent
     of input gain. freeze_feature_encoder: keep the CNN waveform encoder fixed (saves memory and
     time; the reference fine-tunes everything, so default False).
+
+    T4 variant (E2-frozen, configs/e2f_xlsr_aasist_frozen_t4.yaml): freeze_ssl keeps the whole
+    XLS-R fixed (eval mode, no gradients) and trains only AASIST; ssl_layers keeps the first N
+    transformer layers (lower/middle SSL layers carry most of the spoofing cue, El Kheir et al.,
+    NAACL Findings 2025, arXiv 2502.03559), which also halves the front-end compute at N = 12.
+    A frozen model's state_dict holds only the trainable part (a few MB, not 1.2 GB); loading
+    takes the fixed XLS-R weights from Hugging Face, so build it with pretrained=True.
     """
 
     def __init__(self, ssl: str = XLSR_300M, pretrained: bool = True, ssl_config: dict | None = None,
                  normalize_input: bool = True, freeze_feature_encoder: bool = False,
-                 gradient_checkpointing: bool = False, proj_dim: int = 128):
+                 gradient_checkpointing: bool = False, proj_dim: int = 128,
+                 freeze_ssl: bool = False, ssl_layers: int | None = None):
         super().__init__()
         from transformers import Wav2Vec2Model
         cfg = build_ssl_config(ssl, ssl_config)
+        if ssl_layers:
+            if not 1 <= int(ssl_layers) <= cfg.num_hidden_layers:
+                raise ValueError(f"ssl_layers must be 1..{cfg.num_hidden_layers}, got {ssl_layers}")
+            cfg.num_hidden_layers = int(ssl_layers)  # later layers' weights are simply not loaded
         if pretrained and not ssl_config:
             self.ssl = Wav2Vec2Model.from_pretrained(ssl, config=cfg)
             self.ssl.float()  # fp32 master weights whatever dtype a transformers version loads
@@ -258,16 +270,48 @@ class XLSRAASIST(nn.Module):
             self.ssl = Wav2Vec2Model(cfg)
         if freeze_feature_encoder:
             self.ssl.freeze_feature_encoder()
-        if gradient_checkpointing:
+        self.freeze_ssl = bool(freeze_ssl)
+        if self.freeze_ssl:
+            self.ssl.requires_grad_(False)
+            self.ssl.eval()
+        elif gradient_checkpointing:
             self.ssl.gradient_checkpointing_enable()
         self.normalize_input = normalize_input
         self.backend = AASISTBackend(cfg.hidden_size, proj_dim=proj_dim)
+
+    def train(self, mode: bool = True):
+        super().train(mode)
+        if self.freeze_ssl:
+            self.ssl.eval()  # frozen front-end: no dropout, same features at train and test time
+        return self
 
     def features(self, wav: torch.Tensor) -> torch.Tensor:
         if self.normalize_input:
             wav = wav.float()
             wav = (wav - wav.mean(-1, keepdim=True)) / torch.sqrt(wav.var(-1, keepdim=True) + 1e-7)
+        if self.freeze_ssl:
+            with torch.no_grad():
+                h = self.ssl(wav).last_hidden_state
+            return h.float()  # AASIST gets fp32 features; autocast re-casts its matmuls
         return self.ssl(wav).last_hidden_state                       # (B, frames, hidden)
+
+    def state_dict(self, *args, **kwargs):
+        sd = super().state_dict(*args, **kwargs)
+        if self.freeze_ssl:  # fixed XLS-R weights come from Hugging Face, not our checkpoint
+            prefix = kwargs.get("prefix", "")
+            for k in [k for k in sd if k.startswith(prefix + "ssl.")]:
+                del sd[k]
+        return sd
+
+    def load_state_dict(self, state_dict, strict: bool = True, assign: bool = False):
+        if not self.freeze_ssl:
+            return super().load_state_dict(state_dict, strict=strict, assign=assign)
+        res = super().load_state_dict(state_dict, strict=False, assign=assign)
+        missing = [k for k in res.missing_keys if not k.startswith("ssl.")]
+        if strict and (missing or res.unexpected_keys):
+            raise RuntimeError(f"checkpoint does not match the frozen model: missing {missing[:5]}, "
+                               f"unexpected {res.unexpected_keys[:5]}")
+        return res
 
     def forward(self, wav: torch.Tensor) -> torch.Tensor:
         return self.backend(self.features(wav))
