@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { analyzeFile, MAX_UPLOAD_MB } from './api/client';
+import { analyzeFile, LIVE_MODE, MAX_UPLOAD_MB } from './api/client';
 import { ApiError, type SampleMeta } from './api/types';
 import { AnalysingScreen } from './components/Analysing';
 import { ErrorScreen, errorKindOf, type ErrorKind } from './components/ErrorScreen';
 import { Home } from './components/Home';
+import { RecordClip } from './components/RecordClip';
 import { Recording } from './components/Recording';
 import { ResultScreen } from './components/Result';
 import { AppShell } from './components/Shell';
@@ -88,7 +89,10 @@ export function App() {
           onSample={(s) => void analyse(() => fetchSampleBlob(s), s)}
         />
       )}
-      {screen.name === 'recording' && (
+      {screen.name === 'recording' && LIVE_MODE === 'upload' && (
+        <RecordClip onRecorded={(clip) => void analyse(async () => clip)} onError={fail} onCancel={goHome} />
+      )}
+      {screen.name === 'recording' && LIVE_MODE === 'stream' && (
         <Recording
           onDone={(view) => setScreen({ name: 'result', view })}
           onError={fail}
