@@ -1,7 +1,8 @@
 # Hugging Face Space (Gradio SDK) dependencies. Gradio itself comes from README.md sdk_version.
-# Versions = the set the Space app was tested with locally (Python 3.12, 15 Dec 2026), torch CPU-only.
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.8.0+cpu
+# Versions = the set the Space app was tested with locally (Python 3.12, 15 Dec 2026).
+# torch is the standard PyPI build (the one ZeroGPU's `spaces` package expects); the model still
+# runs on CPU (app.py forces device cpu, int8).
+torch==2.8.0
 transformers==5.27.0
 faster-whisper==1.2.1
 huggingface_hub==2.6.0
