@@ -10,7 +10,11 @@ soundfile
 librosa
 pyyaml
 pandas
+matplotlib
 tqdm
 pytest
 silero-vad
 pyloudnorm
+fastapi
+uvicorn[standard]
+httpx

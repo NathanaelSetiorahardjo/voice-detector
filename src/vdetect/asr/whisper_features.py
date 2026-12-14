@@ -13,7 +13,7 @@ Per 4 s window (16 kHz):
      would leak information between windows)
   2. encoder output; keep the frames that cover the window (50 frames/s -> 200 for 4 s),
      pool mean and std over time -> `enc` with 2*d_model values
-  3. greedy decode with a FIXED language (never auto-detect), no timestamps -> `dec`:
+  3. (decode=True, the default) greedy decode with a FIXED language (never auto-detect), no timestamps -> `dec`:
      DEC_COLS = mean/min token log-prob, mean/max token entropy (nats), n_tokens, no_speech_prob.
      Log-probs and entropies are over the distribution after Whisper's standard suppression
      (timestamps and special tokens; blank and EOT at the first step), i.e. the same distribution
@@ -48,7 +48,8 @@ class WhisperFeaturizer:
 
     def __init__(self, model_name: str = "small", language: str = "id", device: str | None = None,
                  model=None, window_sec: float = 4.0, max_tokens: int = 96,
-                 fp16: bool | None = None, download_root: str | None = None):
+                 fp16: bool | None = None, download_root: str | None = None,
+                 decode: bool = True):
         import torch
         import whisper
         if not language:
@@ -66,6 +67,9 @@ class WhisperFeaturizer:
         self.model_name, self.language = model_name, language
         self.enc_frames = int(round(window_sec * FRAMES_PER_SEC))
         self.max_tokens = max_tokens
+        # decode=False: encoder features only (E3), no greedy decode (E4 needs it). Decoding is most
+        # of the cost, so this is the cheap mode for a T4; `dec` is then all NaN and `text` empty.
+        self.decode = bool(decode)
         self.tok = whisper.tokenizer.get_tokenizer(
             model.is_multilingual, num_languages=model.num_languages, language=language,
             task="transcribe")
@@ -104,7 +108,11 @@ class WhisperFeaturizer:
             audio = self.model.embed_audio(mel)                       # (B, 1500, d)
             f = audio[:, : self.enc_frames].float()
             enc = torch.cat([f.mean(1), f.std(1, unbiased=False)], dim=1)
-            dec, text = self._decode(audio, torch, PyTorchInference)
+            if self.decode:
+                dec, text = self._decode(audio, torch, PyTorchInference)
+            else:
+                dec = np.full((len(x), len(DEC_COLS)), np.nan, dtype=np.float32)
+                text = [""] * len(x)
         return WindowFeatures(enc.cpu().numpy().astype(np.float32), dec, text)
 
     def _decode(self, audio, torch, PyTorchInference):
@@ -149,16 +157,24 @@ class WhisperFeaturizer:
 
     def info(self) -> dict:
         import whisper
-        return {"model": self.model_name, "language": self.language,
-                "enc_frames": self.enc_frames, "max_tokens": self.max_tokens,
-                "fp16": self.fp16, "device": self.device, "dim": self.dim,
-                "dec_cols": list(DEC_COLS), "whisper_version": whisper.__version__}
+        out = {"model": self.model_name, "language": self.language,
+               "enc_frames": self.enc_frames, "max_tokens": self.max_tokens,
+               "fp16": self.fp16, "device": self.device, "dim": self.dim,
+               "dec_cols": list(DEC_COLS), "whisper_version": whisper.__version__}
+        if not self.decode:  # only when off, so full extractions keep their old meta.json
+            out["decode"] = False
+        return out
 
 
 # ---------------------------------------------------------------- manifest -> shards
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    """Streamed (a 1.3 GB acoustic checkpoint is hashed too); same digest as hashing all bytes."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 24), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def extract_manifest(manifest: str | Path, out_dir: str | Path, featurizer, audio_root=None,
@@ -186,8 +202,8 @@ def extract_manifest(manifest: str | Path, out_dir: str | Path, featurizer, audi
     meta_path = out_dir / "meta.json"
     if meta_path.exists():
         old = json.loads(meta_path.read_text(encoding="utf-8"))
-        keys = [k for k in meta if k not in ("fp16", "whisper_version")]
-        diff = {k: (old.get(k), meta[k]) for k in keys if old.get(k) != meta[k]}
+        keys = [k for k in {**old, **meta} if k not in ("fp16", "whisper_version")]
+        diff = {k: (old.get(k), meta.get(k)) for k in keys if old.get(k) != meta.get(k)}
         if diff:
             raise RuntimeError(f"{out_dir} holds features made with other settings: {diff}. "
                                "Use a new out_dir.")
