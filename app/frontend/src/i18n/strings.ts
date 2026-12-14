@@ -151,6 +151,12 @@ export const id = {
   uploadShort: 'Unggah klip',
   recordShort: 'Rekam langsung',
   anWait: 'Sebentar, suara sedang diperiksa…',
+  // Record, then upload (VITE_LIVE_MODE=upload, e.g. the Vercel deployment)
+  homeIntroClip: 'Unggah atau rekam klip. Kami menilai setiap 4 detik suara (bergeser tiap 2 detik).',
+  recordShortClip: 'Rekam klip',
+  recordHintClip: 'Rekam dulu, skor muncul setelah Anda selesai.',
+  recClipLive: 'Merekam · dianalisis setelah selesai',
+  recClipHint: 'Maksimal {sec} detik. Rekaman hanya ada di memori browser dan dikirim sekali untuk dianalisis.',
 } as const;
 
 export type Key = keyof typeof id;
@@ -304,4 +310,9 @@ export const en: Record<Key, string> = {
   uploadShort: 'Upload a clip',
   recordShort: 'Record live',
   anWait: 'One moment, checking the voice…',
+  homeIntroClip: 'Upload or record a clip. We score every 4 seconds of voice, in steps of 2 seconds.',
+  recordShortClip: 'Record a clip',
+  recordHintClip: 'Record first; the score appears when you are done.',
+  recClipLive: 'Recording · analysed when you are done',
+  recClipHint: 'Up to {sec} seconds. The recording stays in browser memory and is sent once for analysis.',
 };
