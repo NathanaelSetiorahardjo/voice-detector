@@ -1,4 +1,4 @@
-"""CekSuara inference Space (Hugging Face, Gradio SDK, free CPU basic).
+"""CekSuara inference Space (Hugging Face, Gradio SDK; ZeroGPU or CPU hardware, runs on CPU).
 
 What it serves, on one port (7860):
   POST /analyze   the team backend's upload endpoint, unchanged (app/backend/main.py): raw audio
@@ -47,6 +47,13 @@ from pathlib import Path
 # Read the token once and take it out of the environment before anything else is imported, so
 # neither the team code nor transformers / huggingface_hub can see or log it.
 _HF_TOKEN = os.environ.pop("HF_TOKEN", None)
+
+# ZeroGPU hardware: `spaces` must be imported before torch. No @spaces.GPU function is used: the
+# model runs on the container's CPU (int8, as calibrated), so no ZeroGPU quota is spent.
+try:
+    import spaces  # noqa: F401
+except ImportError:
+    spaces = None
 os.environ.setdefault("USE_HUB_KERNELS", "NO")      # transformers: no hub kernels (they need triton)
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")   # no usage pings to third parties
 
@@ -172,6 +179,9 @@ def main() -> None:
     logging.getLogger("vdetect").propagate = False   # it has its own handler (setup_logging)
 
     cfg = load_config(os.environ.get("VDETECT_APP_CONFIG") or code / "configs" / "app.yaml")
+    # CPU by default: int8 only applies on CPU and the calibration was made with int8; on ZeroGPU
+    # torch also reports CUDA outside @spaces.GPU functions, where it cannot really be used.
+    cfg.scorer["device"] = os.environ.get("VDETECT_DEVICE", "cpu")
     log.info("loading the scorer (first start downloads XLS-R 300M, ~1.2 GB, public)")
     engine = build_engine(cfg)
     engine.warmup()
