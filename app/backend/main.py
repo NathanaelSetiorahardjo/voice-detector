@@ -2,6 +2,8 @@
 
 Run from the repo root:  uvicorn app.backend.main:app --port 8000
 Settings: configs/app.yaml, or another file via env VDETECT_APP_CONFIG.
+If the frontend is built (app/frontend/dist, or env VDETECT_FRONTEND_DIR), the same server also
+serves the web page at "/", so the whole app runs on one port (scripts/start_demo.bat).
 Privacy: no audio or transcript is stored or logged; see app/backend/README.md.
 """
 from __future__ import annotations
@@ -15,6 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from app.backend.audio_io import decode_file, delete_quietly, pcm_from_bytes, save_to_temp
@@ -23,6 +26,13 @@ from vdetect.streaming.config import AppConfig, load_config
 
 log = logging.getLogger("vdetect.app")
 MAX_FRAME_BYTES = 1 << 20     # one WebSocket audio frame; 1 MB is ~5 s of 48 kHz float32
+DEFAULT_FRONTEND_DIR = os.path.join(os.path.dirname(__file__), os.pardir, "frontend", "dist")
+
+
+def frontend_dir() -> str | None:
+    """Built web page to serve at "/": env VDETECT_FRONTEND_DIR ("" = none), else app/frontend/dist."""
+    d = os.environ.get("VDETECT_FRONTEND_DIR", DEFAULT_FRONTEND_DIR)
+    return d if d and os.path.isfile(os.path.join(d, "index.html")) else None
 
 
 def setup_logging() -> None:
@@ -148,6 +158,11 @@ def create_app(cfg: AppConfig | None = None, engine: WindowEngine | None = None,
         except WebSocketDisconnect:
             return
 
+    # Mounted last so /health, /analyze and /stream keep priority over the static files.
+    web = frontend_dir()
+    if web:
+        app.mount("/", StaticFiles(directory=web, html=True), name="web")
+        log.info("serving the web page from %s", os.path.abspath(web))
     return app
 
 

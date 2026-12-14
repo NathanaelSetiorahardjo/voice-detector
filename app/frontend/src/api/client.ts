@@ -14,7 +14,11 @@ import {
 /** <<< THE ONE LINE TO CHANGE: 'mock' = fake data, 'real' = talk to app/backend. */
 export const BACKEND = 'real' as 'mock' | 'real';
 
-const HTTP_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:8000';
+// Dev server (npm run dev, port 5173): the backend on 127.0.0.1:8000. Built page (npm run build),
+// served by the backend itself: same origin, so it works on any host or tunnel, http or https.
+const HTTP_BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (import.meta.env.DEV ? 'http://127.0.0.1:8000' : window.location.origin);
 const WS_BASE = HTTP_BASE.replace(/^http/, 'ws');
 
 /** Mirrors configs/app.yaml: max_upload_mb and min_speech_sec. */

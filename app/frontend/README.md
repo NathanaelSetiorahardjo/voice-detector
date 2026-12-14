@@ -18,6 +18,9 @@ npm run build        # typecheck + production build
 npm run check:no-audio
 ```
 
+For the demo you do not need this: `scripts\start_demo.bat` builds the page once and the backend
+serves it on port 8000 (docs/RUN_DEMO.md). The built page calls the API on its own origin.
+
 It talks to the real backend (`BACKEND = 'real'` in `src/api/client.ts`), so start `app/backend` first.
 For a UI-only preview set `BACKEND = 'mock'`: a purple banner then says so, and nothing it shows is a real detection.
 In mock mode, force a case with a URL parameter: `?mock=real|unclear|synthetic|too_short|too_noisy|no_speech|server_error`.

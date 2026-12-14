@@ -33,6 +33,9 @@ Set the data root (datasets are never committed):
 export VDETECT_DATA=/path/to/datasets
 ```
 
+## Run the demo
+Windows: double-click `scripts\start_demo.bat`. Run guide and troubleshooting: **docs/RUN_DEMO.md**.
+
 ## App backend
 FastAPI server for the demo: `POST /analyze` (file upload) and `WebSocket /stream` (live microphone),
 4 s windows every 2 s, per-window scores, running verdict and transcript. Stores no audio.

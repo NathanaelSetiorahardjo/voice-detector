@@ -173,3 +173,24 @@ def test_stream_rejects_bad_start(tmpdir_upload, start):
     with make_client(tmpdir_upload).websocket_connect("/stream") as ws:
         ws.send_json(start)
         assert ws.receive_json()["type"] == "error"
+
+
+def test_serves_built_frontend_on_same_port(tmp_path, tmpdir_upload, monkeypatch):
+    web = tmp_path / "dist"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>CekSuara</title>")
+    monkeypatch.setenv("VDETECT_FRONTEND_DIR", str(web))
+    with make_client(tmpdir_upload) as c:
+        r = c.get("/")
+        assert r.status_code == 200 and "CekSuara" in r.text
+        assert c.get("/health").json()["status"] == "ok"      # API routes keep priority
+        with c.websocket_connect("/stream") as ws:
+            ws.send_json({"type": "start", "sample_rate": 16000})
+            assert ws.receive_json()["type"] == "ready"
+
+
+def test_no_frontend_when_not_built(tmp_path, tmpdir_upload, monkeypatch):
+    monkeypatch.setenv("VDETECT_FRONTEND_DIR", str(tmp_path / "missing"))
+    with make_client(tmpdir_upload) as c:
+        assert c.get("/").status_code == 404
+        assert c.get("/health").status_code == 200
