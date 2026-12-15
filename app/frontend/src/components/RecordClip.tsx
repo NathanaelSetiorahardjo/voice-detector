@@ -3,6 +3,7 @@ import { MIN_SECONDS, recordClip, type ClipRecorder } from '../api/client';
 import { ApiError } from '../api/types';
 import { PEAK_SEC } from '../lib/peaks';
 import { useT } from '../i18n';
+import { Button } from './ui/button';
 import { BottomBar, Screen } from './Shell';
 import { LiveWave } from './LiveWave';
 
@@ -101,12 +102,12 @@ export function RecordClip({ onRecorded, onError, onCancel }: Props) {
       {maxSec !== null && <p className="ft ft--c">{t('recClipHint', { sec: maxSec })}</p>}
 
       <BottomBar>
-        <button type="button" className="btn" onClick={() => cb.current.onCancel()}>
+        <Button variant="outline" onClick={() => cb.current.onCancel()}>
           {t('recCancel')}
-        </button>
-        <button type="button" className="btn btn--pri" onClick={finish} disabled={phase !== 'recording'}>
+        </Button>
+        <Button onClick={finish} disabled={phase !== 'recording'}>
           {t('recStop')}
-        </button>
+        </Button>
       </BottomBar>
     </Screen>
   );

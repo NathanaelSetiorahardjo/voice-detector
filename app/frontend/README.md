@@ -1,8 +1,15 @@
 # App frontend (realtime workstream)
 
 Phone-first web page for the demo. Placeholder name: **CekSuara**. Bahasa Indonesia by default,
-English with the ID/EN toggle. Vite + React + TypeScript; runtime dependencies are only `react`,
-`react-dom` and the self-hosted font package `@fontsource-variable/plus-jakarta-sans`.
+English with the ID/EN toggle. Vite + React + TypeScript, styled with Tailwind CSS v4 and
+shadcn/ui components (`src/components/ui/`: Button, ToggleGroup on Radix, Drawer on Vaul, Sonner
+toasts), NumberFlow for the rolling score, and self-hosted Fredoka One / Fredoka fonts.
+
+Look: warm paper #F4F0EB, navy ink #1A1D46 for text and outlines, rose #D5B0B0 as the one accent,
+dusk #3B3B5E for secondary text; bands teal #4F8A86 / honey #D39B3F / deep rose #B14E5B. Tokens
+live in the `@theme` block of `src/styles.css`. A file over the size limit shows a small toast on
+Home instead of a full error screen; on phones the per-window scores and transcript open in a
+bottom sheet.
 
 Flow: Home (upload, record, sample clips) -> Recording (live meter every 2 s) or Analysing (4 steps)
 -> Result. Error screens: too short, too noisy (with "Analyse anyway"), no speech found, plus
@@ -72,7 +79,6 @@ Not verified:
 
 - `npm install`, `npm run dev` and `vite build` (Vite could not be installed there).
 - The real FastAPI backend (PR #11) and a real microphone; phones and Safari/iOS.
-- The Plus Jakarta Sans font (screenshots used a fallback font, so line breaks at 360 px can differ).
 - Screen readers; only the markup (landmarks, headings, table, aria-live) was checked.
 
 ## Needs a human

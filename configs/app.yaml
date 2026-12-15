@@ -4,7 +4,7 @@ sample_rate: 16000
 window_sec: 4.0
 hop_sec: 2.0
 verdict_avg_windows: 3      # live verdict = mean of the last 3 scored windows
-language: id                # fixed, never auto-detected (CLAUDE.md)
+language: id                # scorer language: fixed, never auto-detected (CLAUDE.md)
 
 # Decision threshold on the 0-1 spoof score. PLACEHOLDER: the real value is set on the
 # Common Voice ID calibration split at a target false-alarm rate (docs/DECISIONS.md, Open).
@@ -71,3 +71,5 @@ transcriber:
   model: base               # base fits the CPU laptop; small needs a GPU (docs/EXPERIMENTS.md)
   device: cpu               # keep faster-whisper off CUDA: no cuDNN needed on the demo laptop
   max_tokens: 96
+  language: auto            # display transcript only: detect id or en per chunk (faster backend);
+  languages: [id, en]       # the score never uses it. Remove the line to force `language` above.

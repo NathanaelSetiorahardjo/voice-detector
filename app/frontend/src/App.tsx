@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { analyzeFile, LIVE_MODE, MAX_UPLOAD_MB } from './api/client';
 import { ApiError, type SampleMeta } from './api/types';
 import { AnalysingScreen } from './components/Analysing';
@@ -8,6 +9,8 @@ import { RecordClip } from './components/RecordClip';
 import { Recording } from './components/Recording';
 import { ResultScreen } from './components/Result';
 import { AppShell } from './components/Shell';
+import { IconInfo } from './components/icons';
+import { useT } from './i18n';
 import { decodePeaks } from './lib/peaks';
 import { fetchSampleBlob, mockSampleDecoded } from './lib/samples';
 import type { ResultView } from './lib/view';
@@ -22,6 +25,7 @@ type View =
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function App() {
+  const t = useT();
   const [screen, setScreen] = useState<View>({ name: 'home' });
   const abort = useRef<AbortController | null>(null);
 
@@ -31,9 +35,17 @@ export function App() {
     setScreen({ name: 'home' });
   };
 
+  // A file that is too big is a quick fix, so it gets a small notice on Home, not a full screen.
+  const tooLarge = () => {
+    setScreen({ name: 'home' });
+    toast(t('errTooLargeTitle'), { description: t('errTooLargeBody', { mb: MAX_UPLOAD_MB }), icon: <IconInfo /> });
+  };
+
   const fail = (e: unknown) => {
     const err = e instanceof ApiError ? e : new ApiError('server_error', String(e));
-    setScreen({ name: 'error', kind: errorKindOf(String(err.code)), detail: err.message });
+    const kind = errorKindOf(String(err.code));
+    if (kind === 'too_large') return tooLarge();
+    setScreen({ name: 'error', kind, detail: err.message });
   };
 
   /** Upload path: a picked file or a sample clip. The audio only lives in memory. */
@@ -46,7 +58,7 @@ export function App() {
       const file = await get();
       if (ac.signal.aborted) return;
       if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
-        setScreen({ name: 'error', kind: 'too_large' });
+        tooLarge();
         return;
       }
       const decoded = sample?.mockOnly ? mockSampleDecoded() : await decodePeaks(file);

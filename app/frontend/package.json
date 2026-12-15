@@ -12,14 +12,25 @@
     "check:no-audio": "node scripts/check-no-audio.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/fredoka-one": "^5.3.1",
+    "@number-flow/react": "^0.6.2",
+    "@radix-ui/react-slot": "^1.5.3",
+    "@radix-ui/react-toggle-group": "^1.2.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "vaul": "^1.1.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.9.0",
     "vite": "^7.0.0"
   }

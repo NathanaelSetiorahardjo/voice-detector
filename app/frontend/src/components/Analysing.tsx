@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useT } from '../i18n';
 import { IconCheck } from './icons';
 import { Spinner } from './ScoreScale';
+import { Button } from './ui/button';
 import { BottomBar, Screen } from './Shell';
 
 const STEPS = ['anStep1', 'anStep2', 'anStep3', 'anStep4'] as const;
@@ -50,18 +51,16 @@ export function AnalysingScreen({ done, startAt = 0, onCancel }: Props) {
 
   return (
     <Screen title={t('anTitle')} className="analysing">
-      <div className="ringbox">
-        <Spinner />
-        <p className="conf">{t('anWait')}</p>
-      </div>
+      <Spinner />
+      <p className="lead">{t('anWait')}</p>
       <div role="status" aria-live="polite">
         <StepList active={active} done={done} />
       </div>
       {onCancel && (
         <BottomBar>
-          <button type="button" className="btn" onClick={onCancel}>
+          <Button variant="outline" onClick={onCancel}>
             {t('anCancel')}
-          </button>
+          </Button>
         </BottomBar>
       )}
     </Screen>
