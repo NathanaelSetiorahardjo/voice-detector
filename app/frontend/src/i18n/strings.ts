@@ -10,6 +10,8 @@ export const id = {
   modelLine: 'Model deteksi:',
   modelLite: 'dasar ringan',
   langToggleLabel: 'Bahasa antarmuka',
+  themeToDark: 'Ganti ke mode gelap',
+  themeToLight: 'Ganti ke mode terang',
   backHome: 'Kembali ke beranda',
 
   homeTitle: 'Suara ini asli atau buatan AI?',
@@ -169,6 +171,8 @@ export const en: Record<Key, string> = {
   modelLine: 'Detection model:',
   modelLite: 'lightweight baseline',
   langToggleLabel: 'Interface language',
+  themeToDark: 'Switch to dark mode',
+  themeToLight: 'Switch to light mode',
   backHome: 'Back to home',
 
   homeTitle: 'Is this voice real or made by AI?',
