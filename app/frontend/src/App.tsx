@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { analyzeFile, LIVE_MODE, MAX_UPLOAD_MB } from './api/client';
 import { ApiError, type SampleMeta } from './api/types';
@@ -8,16 +8,19 @@ import { Home } from './components/Home';
 import { RecordClip } from './components/RecordClip';
 import { Recording } from './components/Recording';
 import { ResultScreen } from './components/Result';
+import { ScriptReady } from './components/ScriptPick';
 import { AppShell } from './components/Shell';
 import { IconInfo } from './components/icons';
 import { useT } from './i18n';
 import { decodePeaks } from './lib/peaks';
 import { fetchSampleBlob, mockSampleDecoded } from './lib/samples';
 import type { ResultView } from './lib/view';
+import type { ScriptKey } from './lib/wer';
 
 type View =
   | { name: 'home' }
-  | { name: 'recording' }
+  | { name: 'ready'; script: ScriptKey }
+  | { name: 'recording'; script?: ScriptKey }
   | { name: 'analysing'; done: boolean }
   | { name: 'result'; view: ResultView }
   | { name: 'error'; kind: ErrorKind; detail?: string; pending?: ResultView };
@@ -49,7 +52,7 @@ export function App() {
   };
 
   /** Upload path: a picked file or a sample clip. The audio only lives in memory. */
-  const analyse = async (get: () => Promise<Blob>, sample?: SampleMeta) => {
+  const analyse = async (get: () => Promise<Blob>, sample?: SampleMeta, script?: ScriptKey) => {
     abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
@@ -75,6 +78,7 @@ export function App() {
         duration: decoded?.duration ?? null,
         sample,
         mode: 'file',
+        script,
       };
       setScreen({ name: 'analysing', done: true });
       await sleep(450);
@@ -92,20 +96,34 @@ export function App() {
     }
   };
 
+  const startScript = useCallback(() => {
+    setScreen((s) => (s.name === 'ready' ? { name: 'recording', script: s.script } : s));
+  }, []);
+
   return (
     <AppShell onHome={goHome}>
       {screen.name === 'home' && (
         <Home
           onFile={(f) => void analyse(async () => f)}
           onRecord={() => setScreen({ name: 'recording' })}
+          onWerTest={(script) => setScreen({ name: 'ready', script })}
           onSample={(s) => void analyse(() => fetchSampleBlob(s), s)}
         />
       )}
+      {screen.name === 'ready' && (
+        <ScriptReady script={screen.script} onGo={startScript} onCancel={goHome} />
+      )}
       {screen.name === 'recording' && LIVE_MODE === 'upload' && (
-        <RecordClip onRecorded={(clip) => void analyse(async () => clip)} onError={fail} onCancel={goHome} />
+        <RecordClip
+          script={screen.script}
+          onRecorded={(clip) => void analyse(async () => clip, undefined, screen.script)}
+          onError={fail}
+          onCancel={goHome}
+        />
       )}
       {screen.name === 'recording' && LIVE_MODE === 'stream' && (
         <Recording
+          script={screen.script}
           onDone={(view) => setScreen({ name: 'result', view })}
           onError={fail}
           onCancel={goHome}

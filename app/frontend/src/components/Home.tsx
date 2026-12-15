@@ -5,14 +5,17 @@ import { useLang, useLangName, useT } from '../i18n';
 import { loadSamples, MOCK_SAMPLES } from '../lib/samples';
 import { IconChevron, IconNote, IconUpload } from './icons';
 import { Screen } from './Shell';
+import type { ScriptKey } from '../lib/wer';
 
 interface Props {
   onFile: (file: File) => void;
   onRecord: () => void;
   onSample: (sample: SampleMeta) => void;
+  /** Task 1 transcript test (WER): separate from the deepfake check. */
+  onWerTest: (script: ScriptKey) => void;
 }
 
-export function Home({ onFile, onRecord, onSample }: Props) {
+export function Home({ onFile, onRecord, onSample, onWerTest }: Props) {
   const t = useT();
   const { lang } = useLang();
   const langName = useLangName();
@@ -139,6 +142,22 @@ export function Home({ onFile, onRecord, onSample }: Props) {
           <p className="ft">{t('samplesNote')}</p>
         </section>
       )}
+
+      <section className="wertest" aria-labelledby="wertest-h">
+        <h2 id="wertest-h" className="wertest__hd">
+          <span>{t('werTestTitle')}</span>
+          <span className="opt__tag">{t('werTestTag')}</span>
+        </h2>
+        <p className="wertest__p">{t('werTestBody')}</p>
+        <div className="wertest__btns">
+          <button type="button" className="wertest__btn" onClick={() => onWerTest('A')}>
+            Bahasa Indonesia <span className="opt__tag">{t('scriptA')}</span>
+          </button>
+          <button type="button" className="wertest__btn" onClick={() => onWerTest('B')}>
+            English <span className="opt__tag">{t('scriptB')}</span>
+          </button>
+        </div>
+      </section>
 
       {dragging && (
         <div className="drop" aria-hidden="true">

@@ -1,4 +1,5 @@
 import type { AnalyzeResult, SampleMeta } from '../api/types';
+import type { ScriptKey } from './wer';
 
 /** Everything the result screen needs. */
 export interface ResultView {
@@ -10,4 +11,6 @@ export interface ResultView {
   /** Set when the audio came from a sample clip (its ground truth is shown after the result). */
   sample?: SampleMeta;
   mode: 'file' | 'live';
+  /** Set when the user read a test script (task 1): the result screen then shows the WER. */
+  script?: ScriptKey;
 }

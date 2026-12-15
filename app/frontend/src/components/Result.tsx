@@ -19,6 +19,7 @@ import {
 } from './icons';
 import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
 import { WindowRows } from './WindowRows';
+import { WerCard } from './WerCard';
 import { Waveform } from './Waveform';
 import { Button } from './ui/button';
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer';
@@ -187,6 +188,37 @@ export function ResultScreen({ view, onAgain }: { view: ResultView; onAgain: () 
   const phone = useMedia('(max-width: 720px)');
 
   useGlowBand(band);
+
+  // Task 1 transcript test (started from its own section on Home): the WER comes first, and the
+  // deepfake verdict stays visible as a small card, so the test never looks like the main feature.
+  if (view.script) {
+    return (
+      <Screen title={t('werResTitle')} className="result result--wer">
+        <p className="lead">
+          {t('werTestShort')} · {t(view.script === 'A' ? 'scriptA' : 'scriptB')}
+        </p>
+        <DummyBanner show={dummy} />
+        <WerCard script={view.script} transcript={result.transcript} />
+        <section aria-labelledby="vmini-h">
+          <h2 id="vmini-h" className="visually-hidden">
+            {t('werDetectStill')}
+          </h2>
+          <div className={`vmini vmini--${band}`}>
+            <span>
+              <small>{t('werDetectStill')}</small>
+              <b>{t(`verdict_${band}` as const)}</b>
+            </span>
+            <ScoreNumber score={result.score_0_100} className="vmini__num" />
+          </div>
+          <p className="ft">{t('estimate')}</p>
+        </section>
+        <Warnings warnings={warnings} />
+        <BottomBar>
+          <Button onClick={onAgain}>{t('backHome')}</Button>
+        </BottomBar>
+      </Screen>
+    );
+  }
 
   // Score per window and transcript: inline on wide screens, in a bottom sheet (Vaul) on phones.
   const details = (

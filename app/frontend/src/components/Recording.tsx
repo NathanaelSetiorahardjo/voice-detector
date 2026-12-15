@@ -10,6 +10,7 @@ import {
 import { resolveBand, type BandKey } from '../lib/band';
 import { PEAK_SEC } from '../lib/peaks';
 import type { ResultView } from '../lib/view';
+import type { ScriptKey } from '../lib/wer';
 import { useT } from '../i18n';
 import { AnalysingScreen } from './Analysing';
 import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
@@ -17,11 +18,14 @@ import { BandChip, ScoreNumber } from './ScoreScale';
 import { Button } from './ui/button';
 import { LiveWave } from './LiveWave';
 import { WindowRows } from './WindowRows';
+import { ScriptCard } from './ScriptPick';
 
 interface Props {
   onDone: (view: ResultView) => void;
   onError: (e: ApiError) => void;
   onCancel: () => void;
+  /** The test script being read, if any (task 1, WER). */
+  script?: ScriptKey;
 }
 
 interface LiveData {
@@ -40,7 +44,7 @@ function fmt(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function Recording({ onDone, onError, onCancel }: Props) {
+export function Recording({ onDone, onError, onCancel, script }: Props) {
   const t = useT();
   const [phase, setPhase] = useState<'starting' | 'live' | 'finishing'>('starting');
   const [elapsed, setElapsed] = useState(0);
@@ -51,9 +55,9 @@ export function Recording({ onDone, onError, onCancel }: Props) {
   const data = useRef<LiveData>(fresh());
   const session = useRef<LiveSession | null>(null);
   const fallback = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cb = useRef({ onDone, onError, onCancel });
+  const cb = useRef({ onDone, onError, onCancel, script });
   useEffect(() => {
-    cb.current = { onDone, onError, onCancel };
+    cb.current = { onDone, onError, onCancel, script };
   });
 
   /** Builds the result from what the stream said, and hands it over (once). */
@@ -85,6 +89,7 @@ export function Recording({ onDone, onError, onCancel }: Props) {
       peaks: d.peaks.slice(),
       duration: d.peaks.length * PEAK_SEC,
       mode: 'live',
+      script: cb.current.script,
     });
   }, []);
 
@@ -169,6 +174,7 @@ export function Recording({ onDone, onError, onCancel }: Props) {
         <GlowBand band={band} />
         <DummyBanner show={warningCodes.has('dummy_scorer')} />
         {simulated && <p className="banner">{t('recMockMic')}</p>}
+        {script && <ScriptCard script={script} />}
 
         <div className="live">
           <span className="dot" aria-hidden="true" />

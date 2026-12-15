@@ -6,6 +6,8 @@ import { useT } from '../i18n';
 import { Button } from './ui/button';
 import { BottomBar, Screen } from './Shell';
 import { LiveWave } from './LiveWave';
+import { ScriptCard } from './ScriptPick';
+import type { ScriptKey } from '../lib/wer';
 
 // Record, then upload (LIVE_MODE = 'upload'): used where the host cannot relay the live
 // WebSocket (the Vercel deployment). The clip stays in memory and is handed to the normal upload
@@ -15,6 +17,8 @@ interface Props {
   onRecorded: (clip: Blob) => void;
   onError: (e: ApiError) => void;
   onCancel: () => void;
+  /** The test script being read, if any (task 1, WER). */
+  script?: ScriptKey;
 }
 
 function fmt(sec: number): string {
@@ -22,7 +26,7 @@ function fmt(sec: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function RecordClip({ onRecorded, onError, onCancel }: Props) {
+export function RecordClip({ onRecorded, onError, onCancel, script }: Props) {
   const t = useT();
   const [phase, setPhase] = useState<'starting' | 'recording'>('starting');
   const [elapsed, setElapsed] = useState(0);
@@ -91,6 +95,7 @@ export function RecordClip({ onRecorded, onError, onCancel }: Props) {
 
   return (
     <Screen title={t('recTitle')} hideTitle className="recording">
+      {script && <ScriptCard script={script} />}
       <div className="live">
         <span className="dot" aria-hidden="true" />
         <span>{phase === 'starting' ? t('recStarting') : t('recClipLive')}</span>
