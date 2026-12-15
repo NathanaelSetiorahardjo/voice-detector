@@ -27,6 +27,40 @@ Columns: test sets are In-the-Wild (ITW), MLAAD held-out (MLAAD-H), Indonesian c
 | E2 | ITW | | | | | | | |
 | E2-phone | ITW | | | | | | | |
 
+## E6 Indonesian, clean audio (2026-12-15, PRELIMINARY: one seed)
+Real = `cv_id/test`, fake = `indo_fake/test` (TTS) + `indo_fake_vc/test` (VC). File-level EER in %, higher score = spoof,
+so 50% = chance and above 50% = the fakes score as MORE real than the real clips. [95% CI], bootstrap over real speakers and fake clips.
+
+| ID | Seed | Fakes | Real / fake clips | EER, all clips | EER, clips >= 3 s |
+| --- | --- | --- | --- | --- | --- |
+| E2-frozen | 0 | all fakes | 16,915 / 19,571 | 63.2 [59.8, 66.6] | 56.9 [51.2, 61.1] |
+| E2-frozen | 0 | TTS female (OmniVoice f1) | 16,915 / 9,684 | 49.6 [44.9, 52.9] | 37.8 [27.9, 44.4] |
+| E2-frozen | 0 | TTS male (OmniVoice m1) | 16,915 / 9,687 | 82.0 [78.7, 84.8] | 80.4 [74.1, 85.4] |
+| E2-frozen | 0 | VC (kNN-VC) | 16,915 / 200 | 41.8 [37.0, 46.3] | 28.1 [20.3, 33.7] |
+| E2-phone | 0 | all fakes | 16,915 / 19,571 | 74.6 [70.9, 77.6] | 77.5 [72.7, 80.6] |
+| E2-phone | 0 | TTS female (OmniVoice f1) | 16,915 / 9,684 | 67.0 [61.5, 70.6] | 68.9 [62.2, 73.0] |
+| E2-phone | 0 | TTS male (OmniVoice m1) | 16,915 / 9,687 | 86.5 [83.1, 88.6] | 90.6 [87.6, 92.6] |
+| E2-phone | 0 | VC (kNN-VC) | 16,915 / 200 | 54.2 [49.7, 59.2] | 45.1 [35.8, 51.1] |
+
+False alarms and detection at a threshold set for 10% false alarms on `cv_id/calib` only (all clips):
+
+| ID | Real test clips flagged | TTS caught | VC caught |
+| --- | --- | --- | --- |
+| E2-frozen | 21.0% | 6.7% | 33.5% |
+| E2-phone | 16.1% | 0.9% | 13.0% |
+
+- Configs: `configs/e2f_xlsr_aasist_frozen_t4.yaml` and `configs/e2_xlsr_aasist_phone.yaml`, both trained on T1 (English) only.
+  Checkpoints `best.pt` seed 0, SHA-256 `dc995da1edf2...` (E2-frozen) and `54536d28d5de...` (E2-phone).
+- Scored with `scripts/score.py` (commit 71d2314) on an NVIDIA GeForce RTX 5070 Laptop GPU, torch 2.8.0+cu128, not int8.
+  The clips >= 3 s column matches what the app accepts (`min_speech_sec`).
+- Checks: E2-phone's In-the-Wild scores have the right sign (11.4% EER); its fp32 and autocast scores agree on 450 clips
+  (largest difference 0.21 logits). So this is not a label flip or a precision problem.
+- Reading: neither model detects the TTS fakes reliably; E2-frozen separates VC only partly. The cause is open: both models
+  were trained on English speech only. Background level alone does not explain it: the male TTS voice fools the models most, yet its
+  median level (-42 dBFS) is close to real speech (-44); the female voice is far quieter (-62) (all clips, 10th-percentile frame energy).
+- Caveats: Common Voice clips were MP3 before preprocessing and the fakes never were; VC has only 200 clips (64 of >= 3 s).
+- Still to do: at least 3 seeds (hard rule 5), phone copies (ID-ph), full E2.
+
 ## Latency
 | Date | GPU | Whisper | Backend | Encoder ms/window | Full decode ms/window | Fits 2 s? |
 | --- | --- | --- | --- | --- | --- | --- |
