@@ -40,3 +40,11 @@ def test_buckets():
     assert eda.gender_bucket("") == "not given"
     assert eda.gender_bucket("intersex") == "other"
     assert eda.age_bucket("twenties") == "20s" and eda.age_bucket("") == "not given"
+
+
+def test_merge_demo_keeps_first_given_value_per_field():
+    none = ("not given", "not given")
+    assert eda.merge_demo(None, none) == none
+    assert eda.merge_demo(none, ("not given", "20s")) == ("not given", "20s")  # age without gender
+    assert eda.merge_demo(("male", "not given"), ("not given", "30s")) == ("male", "30s")
+    assert eda.merge_demo(("male", "20s"), ("female", "30s")) == ("male", "20s")

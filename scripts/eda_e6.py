@@ -81,6 +81,13 @@ def gender_bucket(g: str) -> str:
     return "not given" if not g else "other"
 
 
+def merge_demo(prev: tuple[str, str] | None, new: tuple[str, str]) -> tuple[str, str]:
+    """(gender, age) of one speaker over several clips: each field keeps its first given value."""
+    if prev is None:
+        return new
+    return tuple(n if p == "not given" else p for p, n in zip(prev, new))
+
+
 # ---------------------------------------------------------------- loading
 
 def read_csv(path: Path) -> list[dict]:
@@ -307,7 +314,7 @@ def main(argv=None) -> int:
     b = ax.bar([str(x) if x < 6 else "6+" for x in xs], ys, color=BLUE, width=0.6)
     for bb, y in zip(b, ys):
         ax.text(bb.get_x() + bb.get_width() / 2, y, f"{y:,}", ha="center", va="bottom", fontsize=8.5, color=INK)
-    style(ax, "Real recordings per test sentence", "Each test sentence also has one fake per TTS voice",
+    style(ax, "Real recordings per test sentence", "Almost every sentence also has one fake per TTS voice",
           xlabel="volunteers who read the sentence", ylabel="sentences")
     ax.grid(axis="x", visible=False)
     fig.tight_layout()
@@ -338,10 +345,8 @@ def main(argv=None) -> int:
         first = {}
         for r in man[k]:
             row = tsv[Path(r["path"]).stem + ".mp3"]
-            g, a = gender_bucket(row["gender"]), age_bucket(row["age"])
-            prev = first.get(r["speaker_id"])
-            if prev is None or (prev[0] == "not given" and g != "not given"):
-                first[r["speaker_id"]] = (g, a if prev is None or a != "not given" else prev[1])
+            first[r["speaker_id"]] = merge_demo(first.get(r["speaker_id"]),
+                                                (gender_bucket(row["gender"]), age_bucket(row["age"])))
         demo[k] = {"gender": Counter(v[0] for v in first.values()), "age": Counter(v[1] for v in first.values())}
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), gridspec_kw={"width_ratios": [3, 6]})
     for ax, field, cats in ((axes[0], "gender", ["female", "male", "not given"]),
@@ -402,15 +407,13 @@ def main(argv=None) -> int:
     stats["f0_median_hz"] = {g: {"median": float(np.median(v)), "p10": float(np.percentile(v, 10)),
                                  "p90": float(np.percentile(v, 90))} for g, v in f0.items()}
 
-    # noise floor
-    nf = {REAL: np.array([f["noise_floor_db"] for f in feats[REAL]]),
-          TTS: np.array([f["noise_floor_db"] for f in feats[TTS_F] + feats[TTS_M]]),
-          VC: np.array([f["noise_floor_db"] for f in feats[VC]])}
+    # noise floor, per voice: the two TTS voices lie on opposite sides of real speech
+    nf = {g: np.array([f["noise_floor_db"] for f in feats[g]]) for g in (REAL, TTS_F, TTS_M, VC)}
     fig, ax = plt.subplots(figsize=(8, 4))
-    dist_lines(ax, nf, np.arange(-100, -9, 2.5), COLOR, "dBFS", fmt="{:.0f}")
+    dist_lines(ax, nf, np.arange(-100, -9, 2.5), COLOR4, "dBFS", fmt="{:.0f}")
     style(ax, "Background level inside the clip", "10th-percentile frame energy (25 ms frames) after "
           "-23 LUFS normalisation", xlabel="dBFS", ylabel="% of clips")
-    legend(ax)
+    legend(ax, loc="upper left")
     save(fig, args.out, "fig09_noise_floor.png")
     stats["noise_floor_dbfs"] = {g: {"median": float(np.median(v))} for g, v in nf.items()}
 
