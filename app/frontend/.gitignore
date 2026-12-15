@@ -23,3 +23,6 @@ public/samples/*
 *.wma
 *.aiff
 *.mp4
+
+# Vercel CLI link state (vercel link); .env.local from it is covered by .env.* above
+.vercel

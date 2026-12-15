@@ -17,9 +17,17 @@ export const BACKEND = 'real' as 'mock' | 'real';
 const HTTP_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:8000';
 const WS_BASE = HTTP_BASE.replace(/^http/, 'ws');
 
-/** Mirrors configs/app.yaml: max_upload_mb and min_speech_sec. */
-export const MAX_UPLOAD_MB = 25;
+/** Mirrors configs/app.yaml: max_upload_mb and min_speech_sec. VITE_MAX_UPLOAD_MB lowers the
+ *  upload cap where a proxy limits the request body (Vercel Functions: 4.5 MB, so 4 there). */
+export const MAX_UPLOAD_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB) || 25;
 export const MIN_SECONDS = 3;
+
+/** How the Record button works.
+ *  'stream' (default): live meter over WebSocket /stream, a score every 2 s (local demo).
+ *  'upload': record in the browser, then send the clip once to POST /analyze. For hosts that
+ *            cannot relay WebSockets, e.g. the Vercel deployment (VITE_LIVE_MODE=upload). */
+export const LIVE_MODE: 'stream' | 'upload' =
+  import.meta.env.VITE_LIVE_MODE === 'upload' ? 'upload' : 'stream';
 
 // ---------------------------------------------------------------------------------------------
 // GET /health  (which model the server loaded)
@@ -308,4 +316,86 @@ export async function startLive(
     },
     cancel: shutdown,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Record, then upload  (LIVE_MODE = 'upload'; the clip then goes through analyzeFile)
+// ---------------------------------------------------------------------------------------------
+
+export interface ClipRecorder {
+  /** Longest clip that still fits under MAX_UPLOAD_MB at the microphone's sample rate. */
+  maxSeconds: number;
+  /** Stop the microphone and return the clip as a 16-bit mono WAV, in memory only. */
+  stop(): Blob;
+  /** Stop the microphone and drop the audio. */
+  cancel(): void;
+}
+
+/** Records the microphone into memory. `onFull` fires once when the clip reaches maxSeconds
+ *  (the caller then calls stop()). Nothing is stored: the samples are dropped after stop/cancel. */
+export async function recordClip(onPeak: (level: number) => void, onFull: () => void): Promise<ClipRecorder> {
+  let chunks: Float32Array[] = [];
+  let length = 0;
+  let maxSamples = Infinity;
+  let full = false;
+  let track: ((f: Float32Array) => void) | null = null;
+  const mic = await openMic((frames) => {
+    track?.(frames);
+    if (full) return;
+    if (length + frames.length > maxSamples) {
+      full = true;
+      onFull();
+      return;
+    }
+    chunks.push(frames);
+    length += frames.length;
+  });
+  track = peakTracker(mic.sampleRate, onPeak);
+  // 2 bytes per sample, a 44-byte WAV header, and a little room under the cap.
+  maxSamples = Math.floor((MAX_UPLOAD_MB * 1024 * 1024 - 4096) / 2);
+  const drop = () => {
+    mic.close();
+    chunks = [];
+    length = 0;
+  };
+  return {
+    maxSeconds: Math.floor(maxSamples / mic.sampleRate),
+    stop() {
+      mic.close();
+      const wav = encodeWav16(chunks, length, mic.sampleRate);
+      drop();
+      return wav;
+    },
+    cancel: drop,
+  };
+}
+
+function encodeWav16(chunks: Float32Array[], length: number, sampleRate: number): Blob {
+  const buf = new ArrayBuffer(44 + length * 2);
+  const v = new DataView(buf);
+  const ascii = (at: number, s: string) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i));
+  };
+  ascii(0, 'RIFF');
+  v.setUint32(4, 36 + length * 2, true);
+  ascii(8, 'WAVE');
+  ascii(12, 'fmt ');
+  v.setUint32(16, 16, true); // PCM chunk size
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true); // byte rate
+  v.setUint16(32, 2, true); // block align
+  v.setUint16(34, 16, true); // bits per sample
+  ascii(36, 'data');
+  v.setUint32(40, length * 2, true);
+  let at = 44;
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      const s = Math.max(-1, Math.min(1, c[i]!));
+      v.setInt16(at, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      at += 2;
+    }
+  }
+  return new Blob([buf], { type: 'audio/wav' });
 }

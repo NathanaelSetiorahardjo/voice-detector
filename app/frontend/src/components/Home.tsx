@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BACKEND, MAX_UPLOAD_MB } from '../api/client';
+import { BACKEND, LIVE_MODE, MAX_UPLOAD_MB } from '../api/client';
 import type { SampleMeta } from '../api/types';
 import { useLang, useLangName, useT } from '../i18n';
 import { loadSamples, MOCK_SAMPLES } from '../lib/samples';
@@ -78,7 +78,7 @@ export function Home({ onFile, onRecord, onSample }: Props) {
 
   return (
     <Screen title={t('homeTitle')} className="home">
-      <p className="lead">{t('homeIntro')}</p>
+      <p className="lead">{t(LIVE_MODE === 'upload' ? 'homeIntroClip' : 'homeIntro')}</p>
 
       <div className="hero">
         <button type="button" className="grp tile" onClick={() => input.current?.click()}>
@@ -106,8 +106,8 @@ export function Home({ onFile, onRecord, onSample }: Props) {
             <i />
           </span>
           <span className="tile__tx">
-            <b>{t('recordShort')}</b>
-            <span>{t('recordHint')}</span>
+            <b>{t(LIVE_MODE === 'upload' ? 'recordShortClip' : 'recordShort')}</b>
+            <span>{t(LIVE_MODE === 'upload' ? 'recordHintClip' : 'recordHint')}</span>
           </span>
         </button>
       </div>
