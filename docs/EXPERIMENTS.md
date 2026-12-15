@@ -55,8 +55,9 @@ False alarms and detection at a threshold set for 10% false alarms on `cv_id/cal
   The clips >= 3 s column matches what the app accepts (`min_speech_sec`).
 - Checks: E2-phone's In-the-Wild scores have the right sign (11.4% EER); its fp32 and autocast scores agree on 450 clips
   (largest difference 0.21 logits). So this is not a label flip or a precision problem.
-- Reading: neither model detects the TTS fakes reliably; E2-frozen separates VC only partly. Suspected cause, not tested: both learned "real" from clean English
-  speech, and the TTS is cleaner than the Common Voice recordings.
+- Reading: neither model detects the TTS fakes reliably; E2-frozen separates VC only partly. The cause is open: both models
+  were trained on English speech only. Background level alone does not explain it: the male TTS voice fools the models most, yet its
+  median level (-42 dBFS) is close to real speech (-44); the female voice is far quieter (-62) (all clips, 10th-percentile frame energy).
 - Caveats: Common Voice clips were MP3 before preprocessing and the fakes never were; VC has only 200 clips (64 of >= 3 s).
 - Still to do: at least 3 seeds (hard rule 5), phone copies (ID-ph), full E2.
 
