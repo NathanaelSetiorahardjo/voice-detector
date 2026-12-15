@@ -85,6 +85,7 @@ export const id = {
 
   transTitle: 'Transkrip',
   transLang: 'Bahasa transkrip: {lang} (ditetapkan server, tidak dideteksi otomatis).',
+  transLangAuto: 'Bahasa transkrip: {lang} (dideteksi otomatis).',
   transEmpty: 'Tidak ada transkrip.',
 
   scamTitle: 'Frasa yang sering muncul dalam penipuan',
@@ -157,6 +158,8 @@ export const id = {
   recordHintClip: 'Rekam dulu, skor muncul setelah Anda selesai.',
   recClipLive: 'Merekam · dianalisis setelah selesai',
   recClipHint: 'Maksimal {sec} detik. Rekaman hanya ada di memori browser dan dikirim sekali untuk dianalisis.',
+  detailsOpen: 'Lihat rincian',
+  detailsTitle: 'Rincian hasil',
 } as const;
 
 export type Key = keyof typeof id;
@@ -244,6 +247,7 @@ export const en: Record<Key, string> = {
 
   transTitle: 'Transcript',
   transLang: 'Transcript language: {lang} (set by the server, not auto-detected).',
+  transLangAuto: 'Transcript language: {lang} (detected automatically).',
   transEmpty: 'No transcript.',
 
   scamTitle: 'Phrases common in scams',
@@ -315,4 +319,6 @@ export const en: Record<Key, string> = {
   recordHintClip: 'Record first; the score appears when you are done.',
   recClipLive: 'Recording · analysed when you are done',
   recClipHint: 'Up to {sec} seconds. The recording stays in browser memory and is sent once for analysis.',
+  detailsOpen: 'See details',
+  detailsTitle: 'Result details',
 };

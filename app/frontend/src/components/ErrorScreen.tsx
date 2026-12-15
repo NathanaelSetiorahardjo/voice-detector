@@ -1,6 +1,18 @@
+import type { ReactElement } from 'react';
 import { MAX_UPLOAD_MB } from '../api/client';
 import { useT } from '../i18n';
+import {
+  IconAlert,
+  IconClock,
+  IconFileUp,
+  IconMicOff,
+  IconMute,
+  IconNoise,
+  IconNoteOff,
+  IconWifiOff,
+} from './icons';
 import { BottomBar, Screen } from './Shell';
+import { Button } from './ui/button';
 
 export type ErrorKind =
   | 'too_short'
@@ -40,21 +52,22 @@ interface Props {
   onBack: () => void;
 }
 
-// A large symbol per error, like an iOS empty state. Decorative: the title carries the meaning.
-const SYMBOL: Record<ErrorKind, string> = {
-  too_short: '⏱',
-  too_noisy: '〰',
-  no_speech: '🔇',
-  too_large: '⇪',
-  unsupported_audio: '♫',
-  mic_denied: '🎙',
-  mic_unavailable: '🎙',
-  network: '⚡',
-  generic: '!',
+// A line icon per error on a tilted rose tile. Decorative: the title carries the meaning.
+const SYMBOL: Record<ErrorKind, () => ReactElement> = {
+  too_short: IconClock,
+  too_noisy: IconNoise,
+  no_speech: IconMute,
+  too_large: IconFileUp,
+  unsupported_audio: IconNoteOff,
+  mic_denied: IconMicOff,
+  mic_unavailable: IconMicOff,
+  network: IconWifiOff,
+  generic: IconAlert,
 };
 
 export function ErrorScreen({ kind, detail, onAnalyseAnyway, onBack }: Props) {
   const t = useT();
+  const Sym = SYMBOL[kind];
   const copy = ((): { title: string; body: string } => {
     switch (kind) {
       case 'too_short':
@@ -81,7 +94,7 @@ export function ErrorScreen({ kind, detail, onAnalyseAnyway, onBack }: Props) {
   return (
     <Screen title={copy.title} className="error">
       <span className="err__sym" aria-hidden="true">
-        {SYMBOL[kind]}
+        <Sym />
       </span>
       <div className="err" role="alert">
         <p className="lead">{copy.body}</p>
@@ -89,13 +102,11 @@ export function ErrorScreen({ kind, detail, onAnalyseAnyway, onBack }: Props) {
       </div>
       <BottomBar>
         {onAnalyseAnyway && (
-          <button type="button" className="btn" onClick={onBack}>
+          <Button variant="outline" onClick={onBack}>
             {t('back')}
-          </button>
+          </Button>
         )}
-        <button type="button" className="btn btn--pri" onClick={onAnalyseAnyway ?? onBack}>
-          {onAnalyseAnyway ? t('analyseAnyway') : t('tryAgain')}
-        </button>
+        <Button onClick={onAnalyseAnyway ?? onBack}>{onAnalyseAnyway ? t('analyseAnyway') : t('tryAgain')}</Button>
       </BottomBar>
     </Screen>
   );

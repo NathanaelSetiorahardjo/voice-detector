@@ -1,41 +1,56 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ApiWarning, WindowScore } from '../api/types';
 import { resolveBand, type BandKey } from '../lib/band';
 import { categoriesOf, findScamHits, segmentTranscript, type ScamCategory, type ScamHit } from '../lib/scam';
 import type { ResultView } from '../lib/view';
 import { useLang, useLangName, useT } from '../i18n';
-import { Ring, ScoreScale, confidenceText } from './ScoreScale';
-import { IconInfo } from './icons';
+import { useMedia } from '../hooks/use-media';
+import { ScoreNumber, ScoreScale, confidenceText } from './ScoreScale';
+import {
+  IconCheck,
+  IconChevron,
+  IconFlag,
+  IconHeart,
+  IconInfo,
+  IconKey,
+  IconPhone,
+  IconQuestion,
+  IconWallet,
+} from './icons';
 import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
 import { WindowRows } from './WindowRows';
 import { Waveform } from './Waveform';
+import { Button } from './ui/button';
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from './ui/drawer';
 
 function ScoreGauge({ score, band }: { score: number; band: BandKey }) {
   const t = useT();
-  const [shown, setShown] = useState<number | null>(null);
-  useEffect(() => {
-    const id = setTimeout(() => setShown(score), 150);
-    return () => clearTimeout(id);
-  }, [score]);
   return (
     <section className="gauge" aria-labelledby="gauge-h">
       <h2 id="gauge-h" className="visually-hidden">
         {t('resScoreLabel')}
       </h2>
-      <div className="ringbox pop">
-        <Ring
-          score={shown}
-          band={band}
-          label={t('ringOf')}
-          ariaLabel={t('scaleAria', { score, band: t(`band_${band}` as const) })}
-        />
-        <p className="verdict">{t(`verdict_${band}` as const)}</p>
-        <p className="conf">{confidenceText(score, band, t)}</p>
-        <span className="pill">{t('estimate')}</span>
+      <div
+        className={`verdict verdict--${band}`}
+        role="img"
+        aria-label={t('scaleAria', { score, band: t(`band_${band}` as const) })}
+      >
+        <div className="verdict__big">
+          <ScoreNumber score={score} className="verdict__num" />
+          <span className="verdict__of">{t('ringOf')}</span>
+        </div>
+        <p className="verdict__v">{t(`verdict_${band}` as const)}</p>
+        <p className="verdict__c">{confidenceText(score, band, t)}</p>
+        <span className="est">{t('estimate')}</span>
       </div>
       <ScoreScale score={score} />
-      <p className="ft ft--c">{t(`bandDesc_${band}` as const)}</p>
-      {band === 'real' && <p className="banner banner--dummy">{t('cautionReal')}</p>}
+      <p className="desc">{t(`bandDesc_${band}` as const)}</p>
+      {band === 'real' && (
+        <p className="banner">
+          <IconInfo />
+          <span>{t('cautionReal')}</span>
+        </p>
+      )}
     </section>
   );
 }
@@ -60,7 +75,7 @@ function Warnings({ warnings }: { warnings: ApiWarning[] }) {
   return (
     <ul className="warnings">
       {warnings.map((w) => (
-        <li key={w.code} className="banner banner--dummy">
+        <li key={w.code} className="banner">
           <IconInfo />
           <span>{text(w)}</span>
         </li>
@@ -102,8 +117,8 @@ function ScamFlags({ hits }: { hits: ScamHit[] }) {
       <ul className="grp list">
         {cats.length === 0 ? (
           <li className="row row--static">
-            <span className="ic" style={{ background: 'var(--grey)' }} aria-hidden="true">
-              ✓
+            <span className="ic ic--ok" aria-hidden="true">
+              <IconCheck />
             </span>
             <span className="row__tx">
               {t('scamNone')}
@@ -113,8 +128,8 @@ function ScamFlags({ hits }: { hits: ScamHit[] }) {
         ) : (
           cats.map((c) => (
             <li key={c} className="row row--static">
-              <span className="ic" style={{ background: 'var(--orange)' }} aria-hidden="true">
-                !
+              <span className="ic ic--flag" aria-hidden="true">
+                <IconFlag />
               </span>
               <span className="row__tx">
                 {t(`scamCat_${c}` as const)}
@@ -130,26 +145,25 @@ function ScamFlags({ hits }: { hits: ScamHit[] }) {
 }
 
 const ADVICE = [
-  ['advice1', '☎'],
-  ['advice2', '#'],
-  ['advice3', '¤'],
-  ['advice4', '?'],
-  ['advice5', '♡'],
+  ['advice1', IconPhone],
+  ['advice2', IconKey],
+  ['advice3', IconWallet],
+  ['advice4', IconQuestion],
+  ['advice5', IconHeart],
 ] as const;
 
-function AdvicePanel({ band }: { band: BandKey }) {
+function AdvicePanel() {
   const t = useT();
-  const tint = band === 'synthetic' ? 'var(--red)' : band === 'unclear' ? 'var(--orange)' : 'var(--green)';
   return (
     <section aria-labelledby="advice-h">
       <h2 id="advice-h" className="hd">
         {t('adviceTitle')}
       </h2>
       <ol className="grp list">
-        {ADVICE.map(([k, icon]) => (
+        {ADVICE.map(([k, Icon]) => (
           <li key={k} className="row row--static">
-            <span className="ic" style={{ background: tint }} aria-hidden="true">
-              {icon}
+            <span className="ic" aria-hidden="true">
+              <Icon />
             </span>
             <span className="row__tx">{t(k)}</span>
           </li>
@@ -169,9 +183,46 @@ export function ResultScreen({ view, onAgain }: { view: ResultView; onAgain: () 
   const segments = useMemo(() => segmentTranscript(result.transcript, hits), [result.transcript, hits]);
   const dummy = result.warnings.some((w) => w.code === 'dummy_scorer');
   const warnings = result.warnings.filter((w) => w.code !== 'dummy_scorer');
-  const mismatch = sample && sample.language !== result.language;
+  const mismatch = sample && !result.language_detected && sample.language !== result.language;
+  const phone = useMedia('(max-width: 720px)');
 
   useGlowBand(band);
+
+  // Score per window and transcript: inline on wide screens, in a bottom sheet (Vaul) on phones.
+  const details = (
+    <>
+      <WindowScores windows={result.windows} />
+
+      <section aria-labelledby="trans-h">
+        <h2 id="trans-h" className="hd">
+          {t('transTitle')}
+        </h2>
+        <div className="grp pad">
+          {result.transcript ? (
+            <p className="transcript">
+              {segments.map((s, i) =>
+                s.hit ? (
+                  <mark key={i} className="mark">
+                    {s.text}
+                  </mark>
+                ) : (
+                  <span key={i}>{s.text}</span>
+                ),
+              )}
+            </p>
+          ) : (
+            <p className="muted">{t('transEmpty')}</p>
+          )}
+        </div>
+        <p className="ft">{t(result.language_detected ? 'transLangAuto' : 'transLang', { lang: langName(result.language) })}</p>
+        {mismatch && (
+          <p className="banner">
+            {t('sampleLangMismatch', { lang: langName(sample.language), serverLang: langName(result.language) })}
+          </p>
+        )}
+      </section>
+    </>
+  );
 
   return (
     <Screen title={t('resTitle')} hideTitle className="result">
@@ -183,39 +234,32 @@ export function ResultScreen({ view, onAgain }: { view: ResultView; onAgain: () 
         </div>
         <div className="col">
           <Waveform peaks={view.peaks} duration={view.duration} windows={result.windows} />
-          <WindowScores windows={result.windows} />
-
-          <section aria-labelledby="trans-h">
-            <h2 id="trans-h" className="hd">
-              {t('transTitle')}
-            </h2>
-            <div className="grp pad">
-              {result.transcript ? (
-                <p className="transcript">
-                  {segments.map((s, i) =>
-                    s.hit ? (
-                      <mark key={i} className="mark">
-                        {s.text}
-                      </mark>
-                    ) : (
-                      <span key={i}>{s.text}</span>
-                    ),
-                  )}
-                </p>
-              ) : (
-                <p className="muted">{t('transEmpty')}</p>
-              )}
-            </div>
-            <p className="ft">{t('transLang', { lang: langName(result.language) })}</p>
-            {mismatch && (
-              <p className="banner banner--dummy">
-                {t('sampleLangMismatch', { lang: langName(sample.language), serverLang: langName(result.language) })}
-              </p>
-            )}
-          </section>
+          {phone ? (
+            <Drawer>
+              <DrawerTrigger asChild>
+                <button type="button" className="open">
+                  <span>
+                    <b>{t('detailsOpen')}</b>
+                    <small>
+                      {t('winTitle')} · {t('transTitle')}
+                    </small>
+                  </span>
+                  <IconChevron />
+                </button>
+              </DrawerTrigger>
+              <DrawerContent aria-describedby={undefined}>
+                <div className="sheet__in">
+                  <DrawerTitle className="sheet__title">{t('detailsTitle')}</DrawerTitle>
+                  {details}
+                </div>
+              </DrawerContent>
+            </Drawer>
+          ) : (
+            details
+          )}
 
           <ScamFlags hits={hits} />
-          <AdvicePanel band={band} />
+          <AdvicePanel />
 
           {sample && (
             <p className="ft">
@@ -228,9 +272,7 @@ export function ResultScreen({ view, onAgain }: { view: ResultView; onAgain: () 
         </div>
       </div>
       <BottomBar>
-        <button type="button" className="btn btn--pri" onClick={onAgain}>
-          {t('again')}
-        </button>
+        <Button onClick={onAgain}>{t('again')}</Button>
       </BottomBar>
     </Screen>
   );

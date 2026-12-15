@@ -25,8 +25,10 @@ export interface AnalyzeResult {
   /** Placeholder threshold until calibrated: do not show this flag. */
   above_threshold: boolean;
   transcript: string;
-  /** The language Whisper was FIXED to by the server. It is not detected. */
+  /** Transcript language: fixed by the server, or detected per clip when language_detected. */
   language: string;
+  /** True when the server detected the transcript language (transcriber.language: auto). */
+  language_detected?: boolean;
   latency_ms: number;
   warnings: ApiWarning[];
 }
@@ -55,6 +57,7 @@ export interface StreamWindowMessage {
   /** Running transcript (newest 2000 characters). */
   transcript: string;
   language: string;
+  language_detected?: boolean;
   latency_ms: number;
   warnings: ApiWarning[];
 }

@@ -33,7 +33,8 @@ Useful settings (`configs/app.yaml`, or point env `VDETECT_APP_CONFIG` at a copy
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `language` | `id` | Whisper language, fixed (never auto-detected) |
+| `language` | `id` | Scorer (and Whisper feature) language, fixed (never auto-detected) |
+| `transcriber.language` | `auto` | Display transcript only: detect `id` or `en` per chunk (faster backend); responses then carry the detected `language` and `language_detected: true`. Remove it to transcribe in `language` |
 | `transcriber.backend` | `openai` | `openai` (same Whisper code as the features), `scorer`, `faster`, `none` |
 | `transcriber.model` | `base` | `small` on the GPU demo laptop if the latency bench says it fits |
 | `threshold` | `0.5` | **placeholder** until calibrated on Common Voice ID (calibration split) |

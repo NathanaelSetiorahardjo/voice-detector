@@ -3,7 +3,7 @@ import { BACKEND, LIVE_MODE, MAX_UPLOAD_MB } from '../api/client';
 import type { SampleMeta } from '../api/types';
 import { useLang, useLangName, useT } from '../i18n';
 import { loadSamples, MOCK_SAMPLES } from '../lib/samples';
-import { IconUpload } from './icons';
+import { IconChevron, IconNote, IconUpload } from './icons';
 import { Screen } from './Shell';
 
 interface Props {
@@ -11,9 +11,6 @@ interface Props {
   onRecord: () => void;
   onSample: (sample: SampleMeta) => void;
 }
-
-// Neutral icon colours, so the list does not give away which sample is fake.
-const SAMPLE_TINTS = ['var(--blue)', 'var(--indigo)', 'var(--teal)'];
 
 export function Home({ onFile, onRecord, onSample }: Props) {
   const t = useT();
@@ -81,8 +78,8 @@ export function Home({ onFile, onRecord, onSample }: Props) {
       <p className="lead">{t(LIVE_MODE === 'upload' ? 'homeIntroClip' : 'homeIntro')}</p>
 
       <div className="hero">
-        <button type="button" className="grp tile" onClick={() => input.current?.click()}>
-          <span className="upb" aria-hidden="true">
+        <button type="button" className="tile" onClick={() => input.current?.click()}>
+          <span className="tico" aria-hidden="true">
             <IconUpload />
           </span>
           <span className="tile__tx">
@@ -101,9 +98,9 @@ export function Home({ onFile, onRecord, onSample }: Props) {
             if (f) onFile(f);
           }}
         />
-        <button type="button" className="grp tile" onClick={onRecord}>
-          <span className="recb" aria-hidden="true">
-            <i />
+        <button type="button" className="tile tile--rec" onClick={onRecord}>
+          <span className="tico tico--rec" aria-hidden="true">
+            <span className="recdot" />
           </span>
           <span className="tile__tx">
             <b>{t(LIVE_MODE === 'upload' ? 'recordShortClip' : 'recordShort')}</b>
@@ -118,11 +115,11 @@ export function Home({ onFile, onRecord, onSample }: Props) {
             {t('samplesTitle')}
           </h2>
           <ul className="grp list">
-            {samples.map((s, i) => (
+            {samples.map((s) => (
               <li key={s.id}>
                 <button type="button" className="row" onClick={() => onSample(s)}>
-                  <span className="ic" style={{ background: SAMPLE_TINTS[i % SAMPLE_TINTS.length] }} aria-hidden="true">
-                    ♪
+                  <span className="ic" aria-hidden="true">
+                    <IconNote />
                   </span>
                   <span className="row__tx">
                     {s.title[lang]}
@@ -133,7 +130,7 @@ export function Home({ onFile, onRecord, onSample }: Props) {
                   </span>
                   <span className="row__dt">{t('sampleTry')}</span>
                   <span className="chev" aria-hidden="true">
-                    ›
+                    <IconChevron />
                   </span>
                 </button>
               </li>

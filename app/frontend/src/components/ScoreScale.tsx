@@ -1,115 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import NumberFlow from '@number-flow/react';
+import { useEffect, useState } from 'react';
 import { REAL_BELOW, SYNTHETIC_ABOVE, clamp, type BandKey } from '../lib/band';
 import { useT } from '../i18n';
 import { BandIcon } from './icons';
 
-const R = 86;
-const C = 2 * Math.PI * R;
-const reduced = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/** Counts a number up (or down) to `to` with an ease-out, like the Activity rings. */
-function useCountTo(to: number | null): number | null {
-  const [shown, setShown] = useState<number | null>(to === null ? null : 0);
-  const from = useRef(0);
+/**
+ * The score as rolling digits (NumberFlow). It starts at 0 and rolls to the score, and rolls
+ * again whenever the score changes (the live score every 2 s).
+ */
+export function ScoreNumber({ score, className }: { score: number | null; className?: string }) {
+  const [shown, setShown] = useState(0);
   useEffect(() => {
-    if (to === null) {
-      setShown(null);
-      from.current = 0;
-      return;
-    }
-    if (reduced()) {
-      setShown(to);
-      from.current = to;
-      return;
-    }
-    const a = from.current;
-    const t0 = performance.now();
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 900);
-      const v = Math.round(a + (to - a) * (1 - Math.pow(1 - k, 3)));
-      from.current = v;
-      setShown(v);
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [to]);
-  return shown;
-}
-
-/** The score ring: fills to the score in the band's colour, the number counts up inside. */
-export function Ring({
-  score,
-  band,
-  label,
-  small = false,
-  ariaLabel,
-}: {
-  score: number | null;
-  band: BandKey | null;
-  label: string;
-  small?: boolean;
-  ariaLabel?: string;
-}) {
-  const [offset, setOffset] = useState(C);
-  useEffect(() => {
-    if (score === null) {
-      setOffset(C);
-      return;
-    }
-    // One frame at empty first, so the fill animates on the first score too.
-    const id = requestAnimationFrame(() => setOffset(C * (1 - clamp(score, 0, 100) / 100)));
-    return () => cancelAnimationFrame(id);
+    if (score === null) return;
+    const id = setTimeout(() => setShown(clamp(Math.round(score), 0, 100)), 120);
+    return () => clearTimeout(id);
   }, [score]);
-  const shown = useCountTo(score);
-
+  if (score === null) return <span className={className}>–</span>;
   return (
-    <div
-      className={`ring${small ? ' ring--sm' : ''}${band ? ` ring--${band}` : ''}`}
-      role={ariaLabel ? 'img' : undefined}
-      aria-label={ariaLabel}
-    >
-      <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-        <circle className="ring__track" cx="100" cy="100" r={R} fill="none" strokeWidth="22" />
-        <circle
-          className="ring__fill"
-          cx="100"
-          cy="100"
-          r={R}
-          fill="none"
-          strokeWidth="22"
-          strokeLinecap="round"
-          strokeDasharray={C}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <div className="ring__num" aria-hidden={ariaLabel ? true : undefined}>
-        <b>{shown === null ? '–' : shown}</b>
-        <span>{label}</span>
-      </div>
-    </div>
+    <span className={className} aria-hidden="true">
+      <NumberFlow value={shown} willChange />
+    </span>
   );
 }
 
-/** Indeterminate ring used while waiting for the server. */
+/** Waiting animation: a rose dot breathing inside a slowly turning dashed ring. */
 export function Spinner() {
   return (
-    <div className="ring ring--sm ring--spin" aria-hidden="true">
-      <svg viewBox="0 0 200 200" focusable="false">
-        <circle className="ring__track" cx="100" cy="100" r={R} fill="none" strokeWidth="22" />
-        <circle
-          className="ring__fill"
-          cx="100"
-          cy="100"
-          r={R}
-          fill="none"
-          strokeWidth="22"
-          strokeLinecap="round"
-          strokeDasharray={`${C * 0.28} ${C}`}
-        />
-      </svg>
+    <div className="spin" aria-hidden="true">
+      <i />
+      <i />
+      <i />
     </div>
   );
 }

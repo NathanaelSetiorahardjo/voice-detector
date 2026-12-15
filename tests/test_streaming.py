@@ -204,7 +204,7 @@ def test_analyze_windows_and_shape():
     assert out["transcript"] == "w1 w2"                                 # chunks at 0 and 4 s
     assert out["language"] == "id" and isinstance(out["latency_ms"], int)
     assert set(out) == {"windows", "score_0_100", "band", "note", "above_threshold",
-                        "transcript", "language", "latency_ms", "warnings"}
+                        "transcript", "language", "language_detected", "latency_ms", "warnings"}
 
 
 def test_analyze_errors():
@@ -319,3 +319,73 @@ def test_openai_transcriber_with_tiny_random_whisper():
     assert isinstance(tr.transcribe(tone(4.0)), str)
     with pytest.raises(ValueError):
         OpenAIWhisperTranscriber(language="en", featurizer=feat)
+
+
+# ---------------------------------------------------------------- display transcript language
+
+class DetectingTranscriber:
+    """Like FasterWhisperTranscriber with transcriber.language: auto (language None)."""
+    language = None
+
+    def __init__(self, langs):
+        self.langs, self.last_language = list(langs), None
+
+    def transcribe(self, window):
+        self.last_language = self.langs.pop(0)
+        return f"t-{self.last_language}"
+
+
+def test_pick_language_keeps_to_allowed_languages():
+    from vdetect.streaming.transcribe import pick_language
+    probs = [("ms", 0.6), ("id", 0.3), ("en", 0.1)]   # Whisper often hears Indonesian as Malay
+    assert pick_language(probs, ["id", "en"]) == "id"
+    assert pick_language([("en", 0.9), ("id", 0.1)], ["id", "en"]) == "en"
+    assert pick_language([("fr", 1.0)], ["id", "en"]) == "id"
+
+
+def test_majority_language():
+    from vdetect.streaming.transcribe import majority_language
+    assert majority_language(["en", "id", "en"], "id") == "en"
+    assert majority_language([None, None], "id") == "id"
+    assert majority_language([], "en") == "en"
+
+
+def test_upload_reports_detected_language_and_score_is_unchanged():
+    audio = padded(10.0)
+    fixed = analyze_audio(audio, engine(FixedScores([0.8] * 5), RecordingTranscriber()))
+    auto = analyze_audio(audio, engine(FixedScores([0.8] * 5), DetectingTranscriber(["en"] * 3)))
+    assert fixed["language"] == "id" and fixed["language_detected"] is False
+    assert auto["language"] == "en" and auto["language_detected"] is True
+    assert auto["score_0_100"] == fixed["score_0_100"]
+
+
+def test_live_reports_latest_detected_language():
+    proc = StreamProcessor(engine(transcriber=DetectingTranscriber(["id", "en", "en"])), input_sr=SR)
+    msgs = proc.feed(tone(12.0))
+    assert msgs[0]["language"] == "id" and msgs[-1]["language"] == "en"
+    assert all(m["language_detected"] for m in msgs)
+
+
+def test_auto_language_needs_faster_backend():
+    with pytest.raises(ValueError):
+        make_transcriber({"backend": "openai", "language": "auto"}, "id")
+    with pytest.raises(ValueError):
+        make_transcriber({"backend": "faster", "language": "fr"}, "id")
+
+
+def test_faster_auto_redecodes_when_whisper_picks_another_language():
+    from types import SimpleNamespace
+    from vdetect.streaming.transcribe import FasterWhisperTranscriber
+    calls = []
+
+    class FakeModel:
+        def transcribe(self, audio, language=None, **kw):
+            calls.append(language)
+            info = SimpleNamespace(language="ms", language_probability=0.5,
+                                   all_language_probs=[("ms", 0.5), ("id", 0.4), ("en", 0.1)])
+            return iter([SimpleNamespace(text=f" halo ({language}) ")]), info
+
+    tr = object.__new__(FasterWhisperTranscriber)
+    tr.model, tr.language, tr.languages, tr.last_language = FakeModel(), None, ("id", "en"), None
+    assert tr.transcribe(np.zeros(SR, np.float32)) == "halo (id)"
+    assert calls == [None, "id"] and tr.last_language == "id"

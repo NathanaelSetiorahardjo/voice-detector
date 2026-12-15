@@ -1,32 +1,32 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BACKEND, fetchModel, type ModelInfo } from '../api/client';
 import type { BandKey } from '../lib/band';
-import { useLang, useT } from '../i18n';
+import { useLang, useT, type Lang } from '../i18n';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import { Toaster } from './ui/sonner';
 import { IconInfo, IconLock } from './icons';
 
-/** iOS-style segmented control: ID | EN. */
+/** ID | EN switch (shadcn ToggleGroup on Radix). */
 export function LanguageToggle() {
   const { lang, setLang } = useLang();
   const t = useT();
   return (
-    <div className="seg" role="group" aria-label={t('langToggleLabel')}>
+    <ToggleGroup
+      type="single"
+      value={lang}
+      onValueChange={(v) => v && setLang(v as Lang)}
+      aria-label={t('langToggleLabel')}
+    >
       {(['id', 'en'] as const).map((l) => (
-        <button
-          key={l}
-          type="button"
-          className="seg__btn"
-          aria-pressed={lang === l}
-          lang={l}
-          onClick={() => setLang(l)}
-        >
+        <ToggleGroupItem key={l} value={l} lang={l}>
           {l.toUpperCase()}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
-/** Visible on every screen. */
+/** Visible on every screen, at the very bottom. */
 export function PrivacyLine() {
   const t = useT();
   return (
@@ -71,7 +71,7 @@ export function DummyBanner({ show }: { show: boolean }) {
   const t = useT();
   if (!show) return null;
   return (
-    <p className="banner banner--dummy" role="note">
+    <p className="banner" role="note">
       <IconInfo />
       <span>{t('dummyBanner')}</span>
     </p>
@@ -80,25 +80,19 @@ export function DummyBanner({ show }: { show: boolean }) {
 
 function Logo() {
   return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#0b5a4a" />
-          <stop offset="1" stopColor="#c8372d" />
-        </linearGradient>
-      </defs>
-      <rect width="30" height="30" rx="8" fill="url(#logo-g)" />
-      <g fill="#fff">
-        <rect x="7" y="12" width="2.6" height="6" rx="1.3" />
-        <rect x="11.5" y="8" width="2.6" height="14" rx="1.3" />
-        <rect x="16" y="10.5" width="2.6" height="9" rx="1.3" />
-        <rect x="20.5" y="13" width="2.6" height="4" rx="1.3" />
+    <svg width="28" height="28" viewBox="0 0 30 30" aria-hidden="true" focusable="false">
+      <rect x="1.2" y="1.2" width="27.6" height="27.6" rx="9" fill="var(--rose)" stroke="var(--ink)" strokeWidth="2.4" />
+      <g fill="var(--ink)">
+        <rect x="7" y="12" width="3" height="6" rx="1.5" />
+        <rect x="11.5" y="8" width="3" height="14" rx="1.5" />
+        <rect x="16" y="10.5" width="3" height="9" rx="1.5" />
+        <rect x="20.5" y="13" width="3" height="4" rx="1.5" />
       </g>
     </svg>
   );
 }
 
-/** Soft colour glows behind everything take the current band's colour. */
+/** Marks the page with the current band (kept for styling hooks; the old background glows are gone). */
 export function useGlowBand(band: BandKey | null) {
   useEffect(() => {
     document.body.dataset.band = band ?? '';
@@ -112,11 +106,6 @@ export function AppShell({ children, onHome }: { children: ReactNode; onHome: ()
   const t = useT();
   return (
     <div className="app">
-      <div className="glow" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
       <header className="nav">
         <button type="button" className="brand" onClick={onHome} aria-label={t('backHome')}>
           <Logo />
@@ -125,16 +114,19 @@ export function AppShell({ children, onHome }: { children: ReactNode; onHome: ()
         <LanguageToggle />
       </header>
       <main className="main">
-        <PrivacyLine />
-        <ModelLine />
         <MockBanner />
         {children}
       </main>
+      <footer className="foot">
+        <ModelLine />
+        <PrivacyLine />
+      </footer>
+      <Toaster />
     </div>
   );
 }
 
-/** Frosted action bar fixed to the bottom of the screen. */
+/** Action bar that sticks to the bottom of the screen while the content scrolls. */
 export function BottomBar({ children }: { children: ReactNode }) {
   return (
     <div className="bottom">

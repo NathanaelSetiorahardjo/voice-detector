@@ -31,7 +31,7 @@ from vdetect.data.windowing import make_windows
 from vdetect.preprocess import normalize_loudness, resample, silero_speech
 from vdetect.streaming.config import AppConfig
 from vdetect.streaming.scorer import Scorer, TextScorer
-from vdetect.streaming.transcribe import Transcriber
+from vdetect.streaming.transcribe import Transcriber, majority_language
 
 log = logging.getLogger("vdetect.streaming")
 
@@ -198,6 +198,16 @@ class WindowEngine:
     def transcribe(self, audio: np.ndarray) -> str:
         return "" if self.transcriber is None else self.transcriber.transcribe(audio).strip()
 
+    @property
+    def detects_language(self) -> bool:
+        """True when the display transcript detects its language (transcriber.language: auto)."""
+        return self.transcriber is not None and getattr(self.transcriber, "language", "") is None
+
+    @property
+    def last_language(self) -> str | None:
+        """Language of the last transcribed chunk, if detected; None with a fixed language."""
+        return getattr(self.transcriber, "last_language", None) if self.transcriber else None
+
     def live_window(self, window: np.ndarray, index: int, start: float, want_text: bool,
                     end: float | None = None) -> WindowResult:
         """Check, normalise and score one raw live window (16 kHz)."""
@@ -289,11 +299,18 @@ def analyze_audio(audio: np.ndarray, engine: WindowEngine, truncated: bool = Fal
         if not use_scorer_text:
             t0 = time.perf_counter()
             chunks = make_windows(prepared, sr, cfg.window_sec, cfg.window_sec)
-            texts = [x for x in (engine.transcribe(c) for c in chunks) if x]
+            texts, langs = [], []
+            for c in chunks:
+                x = engine.transcribe(c)
+                if x:
+                    texts.append(x)
+                    langs.append(engine.last_language)
             whisper_ms = _ms(t0)
 
     if engine.is_dummy:
         warnings.append("dummy_scorer")
+    text_language = (majority_language(langs, cfg.language)
+                     if engine.detects_language and not use_scorer_text else cfg.language)
     total_ms = _ms(t_all) + decode_ms
     log.info("analyze windows=%d decode=%.0fms prep=%.0fms whisper=%.0fms total=%.0fms",
              len(results), decode_ms, prep_ms, whisper_ms, total_ms)
@@ -301,7 +318,8 @@ def analyze_audio(audio: np.ndarray, engine: WindowEngine, truncated: bool = Fal
     return {"windows": [r.window_json() for r in results],
             **verdict_fields(mean, cfg),
             "transcript": " ".join(texts),
-            "language": cfg.language,
+            "language": text_language,
+            "language_detected": engine.detects_language,
             "latency_ms": int(round(total_ms)),
             "warnings": [warning(c) for c in dict.fromkeys(warnings)]}
 
@@ -330,6 +348,7 @@ class StreamProcessor:
         self.next_index = 0
         self.verdict = RunningVerdict(cfg.verdict_avg_windows)
         self.transcript = ""
+        self.language = cfg.language   # display transcript language (latest detected, if auto)
         self.text_step = int(round(cfg.window_sec / cfg.hop_sec))
         self.timings: list[dict] = []   # per-window stage timings (numbers only), for benchmarks
 
@@ -378,6 +397,8 @@ class StreamProcessor:
         self.timings.append({"index": i, **res.timings_ms})
         self.verdict.add(res.score)
         if res.text:
+            if self.engine.detects_language and self.engine.last_language:
+                self.language = self.engine.last_language
             self.transcript = (self.transcript + " " + res.text).strip()
             self.transcript = self.transcript[-self.cfg.transcript_max_chars:]
         codes = list(res.warnings)
@@ -390,6 +411,7 @@ class StreamProcessor:
                 **verdict_fields(self.verdict.mean, self.cfg),
                 "text": res.text,
                 "transcript": self.transcript,
-                "language": self.cfg.language,
+                "language": self.language,
+                "language_detected": self.engine.detects_language,
                 "latency_ms": int(round(res.timings_ms["total_ms"] + decode_ms)),
                 "warnings": [warning(c) for c in dict.fromkeys(codes)]}

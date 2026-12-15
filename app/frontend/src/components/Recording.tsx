@@ -13,7 +13,8 @@ import type { ResultView } from '../lib/view';
 import { useT } from '../i18n';
 import { AnalysingScreen } from './Analysing';
 import { BottomBar, DummyBanner, Screen, useGlowBand } from './Shell';
-import { Ring } from './ScoreScale';
+import { BandChip, ScoreNumber } from './ScoreScale';
+import { Button } from './ui/button';
 import { LiveWave } from './LiveWave';
 import { WindowRows } from './WindowRows';
 
@@ -75,6 +76,7 @@ export function Recording({ onDone, onError, onCancel }: Props) {
       above_threshold: msg.above_threshold,
       transcript: msg.transcript,
       language: msg.language,
+      language_detected: msg.language_detected,
       latency_ms: msg.latency_ms,
       warnings: [...d.warns.values()],
     };
@@ -163,10 +165,10 @@ export function Recording({ onDone, onError, onCancel }: Props) {
   const windows = data.current.windows;
 
   return (
-      <Screen title={t('recTitle')} hideTitle className="recording">
+      <Screen title={t('recTitle')} hideTitle className="recording recording--live">
         <GlowBand band={band} />
         <DummyBanner show={warningCodes.has('dummy_scorer')} />
-        {simulated && <p className="banner banner--dummy">{t('recMockMic')}</p>}
+        {simulated && <p className="banner">{t('recMockMic')}</p>}
 
         <div className="live">
           <span className="dot" aria-hidden="true" />
@@ -180,6 +182,17 @@ export function Recording({ onDone, onError, onCancel }: Props) {
           {Math.round(Math.min(1, level * 3) * 100)}%
         </span>
 
+        <div className="livecard">
+          <ScoreNumber score={score} className="livecard__num" />
+          <p className="livecard__v">{band ? t(`verdict_${band}` as const) : t('recListening')}</p>
+          {band ? <BandChip band={band} /> : <span className="chip">{t('ringWaiting')}</span>}
+          <span className="est">{t('estimate')}</span>
+          {/* Announces only when the band changes, not every 2 s. */}
+          <p className="visually-hidden" aria-live="polite">
+            {band ? t(`band_${band}` as const) : ''}
+          </p>
+        </div>
+
         {last?.transcript && (
           <div className="grp cap">
             <span className="cap__lbl">
@@ -190,18 +203,8 @@ export function Recording({ onDone, onError, onCancel }: Props) {
           </div>
         )}
 
-        <div className="ringbox">
-          <Ring small score={score} band={band} label={score === null ? t('ringWaiting') : t('ringRecent')} />
-          <p className="conf">{band ? t(`verdict_${band}` as const) : t('recListening')}</p>
-          <span className="pill">{t('estimate')}</span>
-          {/* Announces only when the band changes, not every 2 s. */}
-          <p className="visually-hidden" aria-live="polite">
-            {band ? t(`band_${band}` as const) : ''}
-          </p>
-        </div>
-
         {warningCodes.has('no_speech') && <p className="ft ft--c">{t('recNoSpeechWindow')}</p>}
-        {warningCodes.has('falling_behind') && <p className="banner banner--dummy">{t('recSlow')}</p>}
+        {warningCodes.has('falling_behind') && <p className="banner">{t('recSlow')}</p>}
 
         {windows.length > 0 && (
           <section aria-labelledby="lw-h">
@@ -213,12 +216,12 @@ export function Recording({ onDone, onError, onCancel }: Props) {
         )}
 
         <BottomBar>
-          <button type="button" className="btn" onClick={() => cb.current.onCancel()}>
+          <Button variant="outline" onClick={() => cb.current.onCancel()}>
             {t('recCancel')}
-          </button>
-          <button type="button" className="btn btn--pri" onClick={stop} disabled={phase !== 'live'}>
+          </Button>
+          <Button onClick={stop} disabled={phase !== 'live'}>
             {t('recStop')}
-          </button>
+          </Button>
         </BottomBar>
       </Screen>
   );
