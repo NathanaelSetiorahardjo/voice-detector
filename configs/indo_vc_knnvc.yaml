@@ -1,0 +1,18 @@
+# E6 Indonesian fakes, VC half: kNN-VC (bshall/knn-vc), see docs/DECISIONS.md 2026-12-08.
+# Used by scripts/gen_vc.py. Code MIT; weight licence not stated on the repo: private test set,
+# never published. Source = our OmniVoice output of the same sentences (no real speech is converted).
+generator: knn-vc
+code_commit: c616845c4e309e24d5927f15adbdf277a3d65358   # github.com/bshall/knn-vc, pinned
+weights:                         # release v0.1 of bshall/knn-vc
+  wavlm: WavLM-Large.pt
+  hifigan: prematch_g_02500000.pt  # vocoder trained on prematched features (the authors' default)
+topk: 4                          # authors' default k
+n_clips: 200                     # brief: up to 200 VC clips
+select_salt: vdetect-2026-vc     # which sentences: rank of sha256(salt:source_clip_id)
+source_voices: [omnivoice_f1, omnivoice_m1]   # alternate by rank: 100 from each TTS voice
+
+# One LibriSpeech test-clean speaker (CC BY 4.0) as the target; Yongski's OK 2026-12-08.
+# All of the speaker's test-clean utterances form the kNN matching set.
+target:
+  corpus: librispeech-test-clean
+  speaker: 7127                  # male, 8.3 min / 71 utterances: the most speech of the 40 test-clean speakers (all 8.0-8.3 min)

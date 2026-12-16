@@ -1,0 +1,28 @@
+# E6 Indonesian fakes, TTS half: OmniVoice (k2-fsa/OmniVoice), see docs/DECISIONS.md 2026-12-08.
+# Used by scripts/gen_tts.py. Weights are CC-BY-NC: private research test set, never published.
+generator: omnivoice
+model: k2-fsa/OmniVoice
+language: id            # fixed, never auto-detect
+seed: 2026              # per-clip seed = hash(seed, voice, sentence): order- and resume-independent
+dtype: float16
+normalize_text: false   # Common Voice ID sentences carry no digits
+generation:             # OmniVoice defaults, written out so the run is reproducible from this file
+  num_step: 32
+  guidance_scale: 2.0
+  position_temperature: 5.0
+  class_temperature: 0.0
+  denoise: true
+
+# Voice design: attributes only, no recording of any person (ethics rule 2). Each voice is
+# designed once from design_text (our own sentence, not from Common Voice) with design_seed,
+# saved as a reusable prompt, and that prompt reads every sentence, so one voice = one speaker.
+# Valid attributes: gender (male, female); age (child, teenager, young adult, middle-aged,
+# elderly); pitch (very low / low / moderate / high / very high pitch).
+design_text: "Selamat pagi. Hari ini saya akan membacakan beberapa kalimat dengan tenang dan jelas."
+voices:
+  omnivoice_f1:
+    instruct: "female, young adult, moderate pitch"
+    design_seed: 1
+  omnivoice_m1:
+    instruct: "male, middle-aged, low pitch"
+    design_seed: 1
